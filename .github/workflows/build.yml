@@ -51,6 +51,9 @@ jobs:
           find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtnq_s32_f32/llama_vcvtnq_s32_f32/g' {} +
           find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtq_s32_f32/llama_vcvtq_s32_f32/g' {} +
 
+          # Parche 3: Inyectar definición para vzip2q_s64 en 32 bits
+          find ~/.cargo/registry/src -name "ggml-cpu-quants.c" -exec sed -i '1s/^/#if defined(__ARM_NEON) \&\& !defined(__aarch64__)\nstatic inline int64x2_t vzip2q_s64(int64x2_t a, int64x2_t b) { return vzipq_s64(a, b).val[1]; }\n#endif\n/' {} +
+
       - name: Compilar Rust (64 y 32 bits)
         run: |
           cd rust_brain
