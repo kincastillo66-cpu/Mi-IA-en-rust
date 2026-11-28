@@ -38,22 +38,25 @@ jobs:
           cd rust_brain
           cargo fetch
 
-      - name: Parchear llama.cpp (madvise)
+      - name: Parchear llama.cpp (Solución Quirúrgica)
         run: |
+          # 1. Arreglar memoria
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/posix_madvise/madvise/g' {} +
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_WILLNEED/MADV_WILLNEED/g' {} +
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_RANDOM/MADV_RANDOM/g' {} +
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
+          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_/MADV_/g' {} +
+          
+          # 2. Renombrar TODAS las funciones conflictivas en TODOS los archivos C y H
+          # Esto evita el choque entre la librería de Android y la de llama.cpp
+          find ~/.cargo/registry/src -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/vcvtnq_s32_f32/llama_vcvtnq_s32_f32/g' {} +
+          find ~/.cargo/registry/src -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/vcvtq_s32_f32/llama_vcvtq_s32_f32/g' {} +
+          find ~/.cargo/registry/src -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/vzip1q_s64/llama_vzip1q_s64/g' {} +
+          find ~/.cargo/registry/src -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/vzip2q_s64/llama_vzip2q_s64/g' {} +
 
       - name: Compilar Rust (32 bits)
         run: |
           cd rust_brain
-          # Forzamos a C y C++ a cargar la librería NEON y usar las instrucciones para 32 bits
-          export CFLAGS="-mfpu=neon -mfloat-abi=softfp -include arm_neon.h"
-          export CXXFLAGS="-mfpu=neon -mfloat-abi=softfp -include arm_neon.h"
-          export TARGET_CFLAGS="-mfpu=neon -mfloat-abi=softfp -include arm_neon.h"
-          export TARGET_CXXFLAGS="-mfpu=neon -mfloat-abi=softfp -include arm_neon.h"
+          # Solo pedimos NEON, sin forzar la inclusión del header problemático
+          export CFLAGS="-mfpu=neon -mfloat-abi=softfp"
+          export CXXFLAGS="-mfpu=neon -mfloat-abi=softfp"
           cargo ndk -t armeabi-v7a build --release
 
       - name: Instalar Flutter
