@@ -24,11 +24,12 @@ jobs:
           targets: aarch64-linux-android, armv7-linux-androideabi
 
       - name: Configurar NDK
-        run: |
-          # Igualamos las variables para evitar el warning
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
-          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
-          echo "$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
+  run: |
+    # Fijamos la versión del NDK a la r27 para evitar errores de toolchain
+    NDK_PATH="$ANDROID_HOME/ndk/27.3.13750724"
+    echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
+    echo "ANDROID_NDK_ROOT=$NDK_PATH" >> $GITHUB_ENV
+    echo "$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
 
       - name: Instalar cargo-ndk
         run: cargo install cargo-ndk
