@@ -47,16 +47,16 @@ jobs:
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
           
-          # Parche 2: Colisión de funciones matemáticas NEON
+          # Parche 2: Colisión de funciones matemáticas NEON (las renombramos)
           find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtnq_s32_f32/llama_vcvtnq_s32_f32/g' {} +
           find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtq_s32_f32/llama_vcvtq_s32_f32/g' {} +
-
-          # Parche 3: Inyectar definición para vzip2q_s64 en 32 bits
-          find ~/.cargo/registry/src -name "ggml-cpu-quants.c" -exec sed -i '1s/^/#if defined(__ARM_NEON) \&\& !defined(__aarch64__)\nstatic inline int64x2_t vzip2q_s64(int64x2_t a, int64x2_t b) { return vzipq_s64(a, b).val[1]; }\n#endif\n/' {} +
 
       - name: Compilar Rust (64 y 32 bits)
         run: |
           cd rust_brain
+          # Desactivamos las optimizaciones nativas para evitar errores en 32 bits
+          export GGML_NATIVE=OFF
+          export GGML_NEON=OFF
           cargo ndk -t arm64-v8a -t armeabi-v7a build --release
 
       - name: Instalar Flutter
