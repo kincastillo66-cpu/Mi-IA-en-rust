@@ -3,9 +3,9 @@ use std::os::raw::c_char;
 use std::sync::Mutex;
 use llama_cpp_2::{
     context::params::LlamaContextParams,
-    batch::LlamaBatch,
-    model::{LlamaModel, params::LlamaModelParams},
-    LlamaBackend,
+    llama_batch::LlamaBatch,
+    model::{params::LlamaModelParams, AddBos, LlamaModel},
+    llama_backend::LlamaBackend,
     sampling::LlamaSampler,
 };
 
@@ -51,8 +51,8 @@ pub extern "C" fn procesar_texto(input: *const c_char) -> *mut c_char {
         Err(_) => return CString::new("Error al crear contexto").unwrap().into_raw(),
     };
 
-    // 1. Tokenizar el texto
-    let tokens = match model.str_to_token(prompt, true) {
+    // 1. Tokenizar el texto (ahora usa AddBos::Always)
+    let tokens = match model.str_to_token(prompt, AddBos::Always) {
         Ok(t) => t,
         Err(_) => return CString::new("Error al tokenizar").unwrap().into_raw(),
     };
@@ -64,18 +64,23 @@ pub extern "C" fn procesar_texto(input: *const c_char) -> *mut c_char {
 
     let mut sampler = LlamaSampler::greedy();
     let mut respuesta = String::new();
+    // Decodificador necesario para la nueva API de token_to_piece
+    let mut decoder = encoding_rs::UTF_8.new_decoder();
 
     // 3. Generar la respuesta
     for _ in 0..150 {
         let token = sampler.sample(&ctx, -1);
         sampler.accept(token);
 
-        if token == model.token_eos() {
+        // is_eog_token es el método correcto
+        if model.is_eog_token(token) {
             break;
         }
 
-        // Convertir token a texto
-        let piece = model.token_to_piece(token, false).unwrap_or_default();
+        // Convertir token a texto usando el decodificador
+        let piece = model
+            .token_to_piece(token, &mut decoder, false, None)
+            .unwrap_or_default();
         respuesta.push_str(&piece);
 
         // Pasar el nuevo token al modelo para seguir generando
