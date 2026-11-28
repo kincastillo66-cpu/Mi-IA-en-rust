@@ -51,8 +51,8 @@ pub extern "C" fn procesar_texto(input: *const c_char) -> *mut c_char {
         Err(_) => return CString::new("Error al crear contexto").unwrap().into_raw(),
     };
 
-    // 1. Tokenizar usando str_to_token (NO usar tokenize)
-    let tokens = match model.str_to_token(prompt, AddBos::Always) {
+    // 1. Tokenizar usando el método 'tokenize' de la API actual
+    let tokens = match model.tokenize(prompt, AddBos::Always, false) {
         Ok(t) => t,
         Err(_) => return CString::new("Error al tokenizar").unwrap().into_raw(),
     };
@@ -72,26 +72,22 @@ pub extern "C" fn procesar_texto(input: *const c_char) -> *mut c_char {
     // 3. Bucle de generación
     let mut sampler = LlamaSampler::greedy();
     let mut respuesta = String::new();
-    let mut decoder = encoding_rs::UTF_8.new_decoder();
 
     for _ in 0..150 {
         let token = sampler.sample(&ctx, batch.n_tokens() - 1);
         sampler.accept(token);
 
-        // Comprobar fin de generación
+        // Comprobar fin de generación con 'is_eog_token'
         if model.is_eog_token(token) {
             break;
         }
 
-        // Convertir token a bytes y luego a String
-        let token_bytes = match model.token_to_bytes(token, Special::Tokenize) {
-            Ok(bytes) => bytes,
+        // Convertir token a String usando 'token_to_str'
+        let token_str = match model.token_to_str(token, Special::Tokenize) {
+            Ok(s) => s,
             Err(_) => break,
         };
-
-        let mut decode_buffer = String::with_capacity(32);
-        let _ = decoder.decode_to_string(&token_bytes, &mut decode_buffer, false);
-        respuesta.push_str(&decode_buffer);
+        respuesta.push_str(&token_str);
 
         // Preparar el siguiente token en el batch
         let mut gen_batch = LlamaBatch::new(1, 1);
