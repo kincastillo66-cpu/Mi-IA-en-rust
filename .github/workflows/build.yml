@@ -2,85 +2,83 @@ name: Crear APK con Rust
 on: [push, workflow_dispatch]
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Configurar Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
+build:
+runs-on: ubuntu-latest
+steps:
+- uses: actions/checkout@v4
 
-      - name: Instalar herramientas C++
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake clang libclang-dev
+- name: Configurar Java
+  uses: actions/setup-java@v4
+  with:
+    distribution: 'zulu'
+    java-version: '17'
 
-      - name: Instalar Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android, armv7-linux-androideabi
-
-      - name: Configurar NDK
+- name: Instalar herramientas C++
   run: |
-    # Fijamos la versión del NDK a la r27 para evitar errores de toolchain
+    sudo apt-get update
+    sudo apt-get install -y cmake clang libclang-dev
+
+- name: Instalar Rust
+  uses: dtolnay/rust-toolchain@stable
+  with:
+    targets: aarch64-linux-android, armv7-linux-androideabi
+
+- name: Configurar NDK
+  run: |
     NDK_PATH="$ANDROID_HOME/ndk/27.3.13750724"
     echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
     echo "ANDROID_NDK_ROOT=$NDK_PATH" >> $GITHUB_ENV
     echo "$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
 
-      - name: Instalar cargo-ndk
-        run: cargo install cargo-ndk
+- name: Instalar cargo-ndk
+  run: cargo install cargo-ndk
 
-      - name: Descargar dependencias de Rust
-        run: |
-          cd rust_brain
-          cargo fetch
+- name: Descargar dependencias de Rust
+  run: |
+    cd rust_brain
+    cargo fetch
 
-      - name: Parchear llama.cpp para Android
-        run: |
-          # Este comando reemplaza posix_madvise por madvise para que Android lo entienda
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/posix_madvise/madvise/g' {} +
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_WILLNEED/MADV_WILLNEED/g' {} +
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_RANDOM/MADV_RANDOM/g' {} +
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
+- name: Parchear llama.cpp para Android
+  run: |
+    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/posix_madvise/madvise/g' {} +
+    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_WILLNEED/MADV_WILLNEED/g' {} +
+    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_RANDOM/MADV_RANDOM/g' {} +
+    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
+    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
 
-      - name: Compilar Rust (64 y 32 bits)
-        run: |
-          cd rust_brain
-          cargo ndk -t arm64-v8a -t armeabi-v7a build --release
+- name: Compilar Rust (64 y 32 bits)
+  run: |
+    cd rust_brain
+    cargo ndk -t arm64-v8a -t armeabi-v7a build --release
 
-      - name: Instalar Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.29.0'
+- name: Instalar Flutter
+  uses: subosito/flutter-action@v2
+  with:
+    flutter-version: '3.29.0'
 
-      - name: Preparar proyecto Flutter
-        run: flutter create . --project-name mi_ia_rust
+- name: Preparar proyecto Flutter
+  run: flutter create . --project-name mi_ia_rust
 
-      - name: Descargar dependencias de Flutter
-        run: flutter pub get
+- name: Descargar dependencias de Flutter
+  run: flutter pub get
 
-      - name: Copiar Cerebro a Android
-        run: |
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp rust_brain/target/aarch64-linux-android/release/librust_brain.so android/app/src/main/jniLibs/arm64-v8a/
-          
-          mkdir -p android/app/src/main/jniLibs/armeabi-v7a
-          cp rust_brain/target/armv7-linux-androideabi/release/librust_brain.so android/app/src/main/jniLibs/armeabi-v7a/
-          
-          echo "Verificando archivos:"
-          ls -la android/app/src/main/jniLibs/arm64-v8a/
-          ls -la android/app/src/main/jniLibs/armeabi-v7a/
+- name: Copiar Cerebro a Android
+  run: |
+    mkdir -p android/app/src/main/jniLibs/arm64-v8a
+    cp rust_brain/target/aarch64-linux-android/release/librust_brain.so android/app/src/main/jniLibs/arm64-v8a/
+    
+    mkdir -p android/app/src/main/jniLibs/armeabi-v7a
+    cp rust_brain/target/armv7-linux-androideabi/release/librust_brain.so android/app/src/main/jniLibs/armeabi-v7a/
+    
+    echo "Verificando archivos:"
+    ls -la android/app/src/main/jniLibs/arm64-v8a/
+    ls -la android/app/src/main/jniLibs/armeabi-v7a/
 
-      - name: Compilar APK Final
-        run: flutter build apk --release
-        
-      - name: Guardar APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release
-          path: build/app/outputs/flutter-apk/app-release.apk
+- name: Compilar APK Final
+  run: flutter build apk --release
+
+- name: Guardar APK
+  uses: actions/upload-artifact@v4
+  with:
+    name: app-release
+    path: build/app/outputs/flutter-apk/app-release.apk
