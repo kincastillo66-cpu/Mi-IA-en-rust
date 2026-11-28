@@ -2,49 +2,49 @@ name: Crear APK con Rust
 on: [push, workflow_dispatch]
 
 jobs:
-build:
-runs-on: ubuntu-latest
-steps:
-- uses: actions/checkout@v4
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-- name: Configurar Java
-  uses: actions/setup-java@v4
-  with:
-    distribution: 'zulu'
-    java-version: '17'
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
 
-- name: Instalar herramientas C++
-  run: |
-    sudo apt-get update
-    sudo apt-get install -y cmake clang libclang-dev
+      - name: Instalar herramientas C++
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang libclang-dev
 
-- name: Instalar Rust
-  uses: dtolnay/rust-toolchain@stable
-  with:
-    targets: aarch64-linux-android, armv7-linux-androideabi
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi
 
-- name: Configurar NDK
-  run: |
-    NDK_PATH="$ANDROID_HOME/ndk/27.3.13750724"
-    echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
-    echo "ANDROID_NDK_ROOT=$NDK_PATH" >> $GITHUB_ENV
-    echo "$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
+      - name: Configurar NDK
+        run: |
+          NDK_PATH="$ANDROID_HOME/ndk/27.3.13750724"
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$NDK_PATH" >> $GITHUB_ENV
+          echo "$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
 
-- name: Instalar cargo-ndk
-  run: cargo install cargo-ndk
+      - name: Instalar cargo-ndk
+        run: cargo install cargo-ndk
 
-- name: Descargar dependencias de Rust
-  run: |
-    cd rust_brain
-    cargo fetch
+      - name: Descargar dependencias de Rust
+        run: |
+          cd rust_brain
+          cargo fetch
 
-- name: Parchear llama.cpp para Android
-  run: |
-    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/posix_madvise/madvise/g' {} +
-    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_WILLNEED/MADV_WILLNEED/g' {} +
-    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_RANDOM/MADV_RANDOM/g' {} +
-    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
-    find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
+      - name: Parchear llama.cpp para Android
+        run: |
+          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/posix_madvise/madvise/g' {} +
+          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_WILLNEED/MADV_WILLNEED/g' {} +
+          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_RANDOM/MADV_RANDOM/g' {} +
+          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
+          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
 
 - name: Compilar Rust (64 y 32 bits)
   run: |
