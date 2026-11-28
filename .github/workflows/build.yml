@@ -38,28 +38,28 @@ jobs:
           cd rust_brain
           cargo fetch
 
-      - name: Parchear llama.cpp para Android
+      - name: Parchear llama.cpp (madvise)
         run: |
-          # Parche 1: Memoria (madvise)
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/posix_madvise/madvise/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_WILLNEED/MADV_WILLNEED/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_RANDOM/MADV_RANDOM/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
-          
-          # Parche 2: Colisión de funciones matemáticas
-          find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtnq_s32_f32/llama_vcvtnq_s32_f32/g' {} +
-          find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtq_s32_f32/llama_vcvtq_s32_f32/g' {} +
 
-          # Parche 3: Evitar código exclusivo de 64 bits en compilaciones de 32 bits
-          # Cambiamos "#if defined(__ARM_NEON)" por "#if defined(__ARM_NEON) && defined(__aarch64__)"
-          find ~/.cargo/registry/src -name "ggml-cpu-quants.c" -exec sed -i 's/#if defined(__ARM_NEON)/#if defined(__ARM_NEON) \&\& defined(__aarch64__)/g' {} +
-          find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/#if defined(__ARM_NEON)/#if defined(__ARM_NEON) \&\& defined(__aarch64__)/g' {} +
-
-      - name: Compilar Rust (64 y 32 bits)
+      - name: Compilar Rust 64 bits (Optimizado)
         run: |
           cd rust_brain
-          cargo ndk -t arm64-v8a -t armeabi-v7a build --release
+          cargo ndk -t arm64-v8a build --release
+
+      - name: Compilar Rust 32 bits (Genérico sin NEON)
+        run: |
+          cd rust_brain
+          # Desactivamos las instrucciones NEON para evitar los errores de C++ en 32 bits
+          export CFLAGS="-U__ARM_NEON"
+          export CXXFLAGS="-U__ARM_NEON"
+          export CMAKE_C_FLAGS="-U__ARM_NEON"
+          export CMAKE_CXX_FLAGS="-U__ARM_NEON"
+          cargo ndk -t armeabi-v7a build --release
 
       - name: Instalar Flutter
         uses: subosito/flutter-action@v2
