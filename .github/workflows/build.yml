@@ -45,6 +45,7 @@ jobs:
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_RANDOM/MADV_RANDOM/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
+          find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtq_s32_f32/llama_vcvtq_s32_f32/g' {} +
 
       - name: Compilar Rust (64 y 32 bits)
         run: |
