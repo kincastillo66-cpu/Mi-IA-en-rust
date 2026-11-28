@@ -23,7 +23,6 @@ pub extern "C" fn cargar_modelo(path: *const c_char) -> *mut c_char {
     let backend = BACKEND.get_or_init(|| LlamaBackend::init().expect("Fallo al iniciar backend"));
     let model_params = LlamaModelParams::default();
 
-    // La firma correcta es load_from_file(&backend, path, &params)
     match LlamaModel::load_from_file(backend, path_str, &model_params) {
         Ok(model) => {
             let mut lock = MODELO.lock().unwrap();
@@ -52,18 +51,17 @@ pub extern "C" fn procesar_texto(input: *const c_char) -> *mut c_char {
         Err(_) => return CString::new("Error al crear contexto").unwrap().into_raw(),
     };
 
-    // La tokenización ahora usa str_to_token con AddBos::Always
-    let tokens = match model.str_to_token(prompt, AddBos::Always) {
+    // 1. Tokenizar usando 'tokenize' (reemplaza a str_to_token)
+    let tokens = match model.tokenize(prompt, AddBos::Always, false) {
         Ok(t) => t,
         Err(_) => return CString::new("Error al tokenizar").unwrap().into_raw(),
     };
 
-    // Crear un batch y añadir los tokens del prompt
+    // 2. Procesar el prompt inicial
     let mut batch = LlamaBatch::new(512, 1);
     let last_index = (tokens.len() - 1) as i32;
     for (i, token) in (0..).zip(tokens.into_iter()) {
         let is_last = i == last_index;
-        // La firma de add es (token, pos, seq_id, logits)
         batch.add(token, i, &[0], is_last).unwrap();
     }
     ctx.decode(&mut batch).unwrap();
@@ -72,22 +70,23 @@ pub extern "C" fn procesar_texto(input: *const c_char) -> *mut c_char {
     let mut respuesta = String::new();
     let mut decoder = encoding_rs::UTF_8.new_decoder();
 
-    // Bucle de generación
+    // 3. Bucle de generación
     for i in 0..150 {
-        // Muestrear el siguiente token
         let token = sampler.sample(&ctx, -1);
         sampler.accept(token);
 
-        // La comprobación de fin de generación ahora es con token_eos()
+        // Comprobación de fin de secuencia con 'token_eos'
         if token == model.token_eos() {
             break;
         }
 
-        // Convertir el token a texto usando el decodificador
-        let piece = model.token_to_piece(token, &mut decoder, false, None).unwrap_or_default();
+        // Convertir el token a texto
+        let piece = model
+            .token_to_piece(token, &mut decoder, false, None)
+            .unwrap_or_default();
         respuesta.push_str(&piece);
 
-        // Preparar el siguiente batch para el nuevo token
+        // Preparar el siguiente batch
         let mut gen_batch = LlamaBatch::new(1, 1);
         let pos = (last_index + 1 + i) as i32;
         gen_batch.add(token, pos, &[0], true).unwrap();
