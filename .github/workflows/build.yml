@@ -46,39 +46,39 @@ jobs:
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
 
-- name: Compilar Rust (64 y 32 bits)
-  run: |
-    cd rust_brain
-    cargo ndk -t arm64-v8a -t armeabi-v7a build --release
+      - name: Compilar Rust (64 y 32 bits)
+        run: |
+          cd rust_brain
+          cargo ndk -t arm64-v8a -t armeabi-v7a build --release
 
-- name: Instalar Flutter
-  uses: subosito/flutter-action@v2
-  with:
-    flutter-version: '3.29.0'
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.0'
 
-- name: Preparar proyecto Flutter
-  run: flutter create . --project-name mi_ia_rust
+      - name: Preparar proyecto Flutter
+        run: flutter create . --project-name mi_ia_rust
 
-- name: Descargar dependencias de Flutter
-  run: flutter pub get
+      - name: Descargar dependencias de Flutter
+        run: flutter pub get
 
-- name: Copiar Cerebro a Android
-  run: |
-    mkdir -p android/app/src/main/jniLibs/arm64-v8a
-    cp rust_brain/target/aarch64-linux-android/release/librust_brain.so android/app/src/main/jniLibs/arm64-v8a/
-    
-    mkdir -p android/app/src/main/jniLibs/armeabi-v7a
-    cp rust_brain/target/armv7-linux-androideabi/release/librust_brain.so android/app/src/main/jniLibs/armeabi-v7a/
-    
-    echo "Verificando archivos:"
-    ls -la android/app/src/main/jniLibs/arm64-v8a/
-    ls -la android/app/src/main/jniLibs/armeabi-v7a/
+      - name: Copiar Cerebro a Android
+        run: |
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp rust_brain/target/aarch64-linux-android/release/librust_brain.so android/app/src/main/jniLibs/arm64-v8a/
+          
+          mkdir -p android/app/src/main/jniLibs/armeabi-v7a
+          cp rust_brain/target/armv7-linux-androideabi/release/librust_brain.so android/app/src/main/jniLibs/armeabi-v7a/
+          
+          echo "Verificando archivos:"
+          ls -la android/app/src/main/jniLibs/arm64-v8a/
+          ls -la android/app/src/main/jniLibs/armeabi-v7a/
 
-- name: Compilar APK Final
-  run: flutter build apk --release
+      - name: Compilar APK Final
+        run: flutter build apk --release
 
-- name: Guardar APK
-  uses: actions/upload-artifact@v4
-  with:
-    name: app-release
-    path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: build/app/outputs/flutter-apk/app-release.apk
