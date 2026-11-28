@@ -38,25 +38,19 @@ jobs:
           cd rust_brain
           cargo fetch
 
-      - name: Parchear llama.cpp (Solución Quirúrgica)
+      - name: Parchear llama.cpp (Solo memoria)
         run: |
-          # 1. Arreglar memoria
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/posix_madvise/madvise/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_/MADV_/g' {} +
-          
-          # 2. Renombrar TODAS las funciones conflictivas en TODOS los archivos C y H
-          # Esto evita el choque entre la librería de Android y la de llama.cpp
-          find ~/.cargo/registry/src -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/vcvtnq_s32_f32/llama_vcvtnq_s32_f32/g' {} +
-          find ~/.cargo/registry/src -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/vcvtq_s32_f32/llama_vcvtq_s32_f32/g' {} +
-          find ~/.cargo/registry/src -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/vzip1q_s64/llama_vzip1q_s64/g' {} +
-          find ~/.cargo/registry/src -type f \( -name "*.c" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/vzip2q_s64/llama_vzip2q_s64/g' {} +
 
-      - name: Compilar Rust (32 bits)
+      - name: Compilar Rust (32 bits estricto)
         run: |
           cd rust_brain
-          # Solo pedimos NEON, sin forzar la inclusión del header problemático
-          export CFLAGS="-mfpu=neon -mfloat-abi=softfp"
-          export CXXFLAGS="-mfpu=neon -mfloat-abi=softfp"
+          # Usamos CMAKE_ARGS para forzar la arquitectura correcta y apagar NEON de raíz
+          export CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_NEON=OFF -DCMAKE_C_FLAGS='-march=armv7-a -mfloat-abi=softfp' -DCMAKE_CXX_FLAGS='-march=armv7-a -mfloat-abi=softfp'"
+          # Limpiamos variables que puedan interferir
+          unset CFLAGS
+          unset CXXFLAGS
           cargo ndk -t armeabi-v7a build --release
 
       - name: Instalar Flutter
