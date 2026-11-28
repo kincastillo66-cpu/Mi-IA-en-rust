@@ -21,7 +21,7 @@ jobs:
       - name: Instalar Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android, armv7-linux-androideabi
+          targets: armv7-linux-androideabi
 
       - name: Configurar NDK
         run: |
@@ -46,19 +46,14 @@ jobs:
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
 
-      - name: Compilar Rust 64 bits (Optimizado)
+      - name: Compilar Rust (32 bits)
         run: |
           cd rust_brain
-          cargo ndk -t arm64-v8a build --release
-
-      - name: Compilar Rust 32 bits (Genérico sin NEON)
-        run: |
-          cd rust_brain
-          # Desactivamos las instrucciones NEON para evitar los errores de C++ en 32 bits
-          export CFLAGS="-U__ARM_NEON"
-          export CXXFLAGS="-U__ARM_NEON"
-          export CMAKE_C_FLAGS="-U__ARM_NEON"
-          export CMAKE_CXX_FLAGS="-U__ARM_NEON"
+          # Forzamos a C y C++ a cargar la librería NEON y usar las instrucciones para 32 bits
+          export CFLAGS="-mfpu=neon -mfloat-abi=softfp -include arm_neon.h"
+          export CXXFLAGS="-mfpu=neon -mfloat-abi=softfp -include arm_neon.h"
+          export TARGET_CFLAGS="-mfpu=neon -mfloat-abi=softfp -include arm_neon.h"
+          export TARGET_CXXFLAGS="-mfpu=neon -mfloat-abi=softfp -include arm_neon.h"
           cargo ndk -t armeabi-v7a build --release
 
       - name: Instalar Flutter
@@ -74,18 +69,14 @@ jobs:
 
       - name: Copiar Cerebro a Android
         run: |
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp rust_brain/target/aarch64-linux-android/release/librust_brain.so android/app/src/main/jniLibs/arm64-v8a/
-          
           mkdir -p android/app/src/main/jniLibs/armeabi-v7a
           cp rust_brain/target/armv7-linux-androideabi/release/librust_brain.so android/app/src/main/jniLibs/armeabi-v7a/
           
           echo "Verificando archivos:"
-          ls -la android/app/src/main/jniLibs/arm64-v8a/
           ls -la android/app/src/main/jniLibs/armeabi-v7a/
 
-      - name: Compilar APK Final
-        run: flutter build apk --release
+      - name: Compilar APK Final (Solo 32 bits)
+        run: flutter build apk --release --target-platform android-arm
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
