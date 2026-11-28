@@ -1,11 +1,16 @@
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::sync::Mutex;
-use llama_cpp_2::model::{LlamaModel, AddBos};
-use llama_cpp_2::context::LlamaContext;
-use llama_cpp_2::sampling::LlamaSampler;
+use llama_cpp_2::{
+    context::params::LlamaContextParams,
+    batch::LlamaBatch,
+    model::{LlamaModel, params::LlamaModelParams},
+    LlamaBackend,
+    sampling::LlamaSampler,
+};
 
 static MODELO: Mutex<Option<LlamaModel>> = Mutex::new(None);
+static BACKEND: std::sync::OnceLock<LlamaBackend> = std::sync::OnceLock::new();
 
 #[no_mangle]
 pub extern "C" fn cargar_modelo(path: *const c_char) -> *mut c_char {
@@ -15,7 +20,10 @@ pub extern "C" fn cargar_modelo(path: *const c_char) -> *mut c_char {
         Err(_) => return CString::new("Error: Ruta invalida").unwrap().into_raw(),
     };
 
-    match LlamaModel::load_from_file(path_str, Default::default()) {
+    let backend = BACKEND.get_or_init(|| LlamaBackend::init().expect("Fallo al iniciar backend"));
+    let model_params = LlamaModelParams::default();
+
+    match LlamaModel::load_from_file(backend, path_str, &model_params) {
         Ok(model) => {
             let mut lock = MODELO.lock().unwrap();
             *lock = Some(model);
@@ -36,27 +44,45 @@ pub extern "C" fn procesar_texto(input: *const c_char) -> *mut c_char {
         None => return CString::new("Error: El modelo no esta cargado.").unwrap().into_raw(),
     };
 
-    // Creamos el contexto (el espacio de trabajo de la IA)
-    let mut ctx = model.new_context(Default::default()).unwrap();
+    let backend = BACKEND.get().unwrap();
+    let ctx_params = LlamaContextParams::default();
+    let mut ctx = match model.new_context(backend, ctx_params) {
+        Ok(c) => c,
+        Err(_) => return CString::new("Error al crear contexto").unwrap().into_raw(),
+    };
 
-    // Le pasamos el texto al modelo
-    let tokens = model.str_to_token(prompt, AddBos::Always).unwrap();
-    for token in tokens {
-        ctx.eval(token).unwrap();
-    }
+    // 1. Tokenizar el texto
+    let tokens = match model.str_to_token(prompt, true) {
+        Ok(t) => t,
+        Err(_) => return CString::new("Error al tokenizar").unwrap().into_raw(),
+    };
 
-    // Generamos la respuesta
+    // 2. Procesar el prompt inicial
+    let mut batch = LlamaBatch::new(512, 1);
+    batch.add_sequence(&tokens, 0, false).unwrap();
+    ctx.decode(&mut batch).unwrap();
+
     let mut sampler = LlamaSampler::greedy();
     let mut respuesta = String::new();
 
-    for _ in 0..150 { // Máximo 150 palabras
+    // 3. Generar la respuesta
+    for _ in 0..150 {
         let token = sampler.sample(&ctx, -1);
         sampler.accept(token);
-        
-        if model.is_eog_token(token) { break; }
-        
-        let piece = model.token_to_str(token).unwrap();
+
+        if token == model.token_eos() {
+            break;
+        }
+
+        // Convertir token a texto
+        let piece = model.token_to_piece(token, false).unwrap_or_default();
         respuesta.push_str(&piece);
+
+        // Pasar el nuevo token al modelo para seguir generando
+        let mut gen_batch = LlamaBatch::new(1, 1);
+        gen_batch.add(token, batch.n_tokens() as i32, &[0], true).unwrap();
+        ctx.decode(&mut gen_batch).unwrap();
+        batch.add(token, batch.n_tokens() as i32, &[0], true).unwrap();
     }
 
     CString::new(respuesta).unwrap().into_raw()
