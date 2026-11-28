@@ -51,13 +51,13 @@ pub extern "C" fn procesar_texto(input: *const c_char) -> *mut c_char {
         Err(_) => return CString::new("Error al crear contexto").unwrap().into_raw(),
     };
 
-    // 1. Tokenizar usando el método 'tokenize' de la API actual
-    let tokens = match model.tokenize(prompt, AddBos::Always, false) {
+    // 1. Tokenizar con str_to_token (API de la versión 0.1.92)
+    let tokens = match model.str_to_token(prompt, AddBos::Always) {
         Ok(t) => t,
         Err(_) => return CString::new("Error al tokenizar").unwrap().into_raw(),
     };
 
-    // 2. Preparar y decodificar el batch inicial
+    // 2. Preparar el batch inicial
     let prompt_length = tokens.len() as i32;
     let batch_size = std::cmp::max(prompt_length, 64) as usize;
     let mut batch = LlamaBatch::new(batch_size, 1);
@@ -77,19 +77,19 @@ pub extern "C" fn procesar_texto(input: *const c_char) -> *mut c_char {
         let token = sampler.sample(&ctx, batch.n_tokens() - 1);
         sampler.accept(token);
 
-        // Comprobar fin de generación con 'is_eog_token'
+        // Comprobar fin de generación (método de 0.1.92)
         if model.is_eog_token(token) {
             break;
         }
 
-        // Convertir token a String usando 'token_to_str'
+        // Convertir token a String (método de 0.1.92)
         let token_str = match model.token_to_str(token, Special::Tokenize) {
             Ok(s) => s,
             Err(_) => break,
         };
         respuesta.push_str(&token_str);
 
-        // Preparar el siguiente token en el batch
+        // Siguiente token en el batch
         let mut gen_batch = LlamaBatch::new(1, 1);
         let pos = batch.n_tokens() as i32;
         gen_batch.add(token, pos, &[0], true).unwrap();
