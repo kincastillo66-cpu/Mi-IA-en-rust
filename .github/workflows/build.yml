@@ -40,11 +40,15 @@ jobs:
 
       - name: Parchear llama.cpp para Android
         run: |
+          # Parche 1: Memoria (madvise)
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/posix_madvise/madvise/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_WILLNEED/MADV_WILLNEED/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_RANDOM/MADV_RANDOM/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_SEQUENTIAL/MADV_SEQUENTIAL/g' {} +
           find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_NORMAL/MADV_NORMAL/g' {} +
+          
+          # Parche 2: Colisión de funciones matemáticas NEON
+          find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtnq_s32_f32/llama_vcvtnq_s32_f32/g' {} +
           find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtq_s32_f32/llama_vcvtq_s32_f32/g' {} +
 
       - name: Compilar Rust (64 y 32 bits)
