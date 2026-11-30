@@ -13,11 +13,6 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Instalar herramientas C++
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake clang libclang-dev
-
       - name: Instalar Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -33,49 +28,7 @@ jobs:
       - name: Instalar cargo-ndk
         run: cargo install cargo-ndk
 
-      - name: Descargar dependencias de Rust
-        run: |
-          cd rust_brain
-          cargo fetch
-
-      - name: Parchear llama.cpp para ARMv7 (Traductor de 64 a 32 bits)
-        run: |
-          # 1. Arreglar memoria
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/posix_madvise/madvise/g' {} +
-          find ~/.cargo/registry/src -name "llama-mmap.cpp" -exec sed -i 's/POSIX_MADV_/MADV_/g' {} +
-          
-          # 2. Renombrar función que choca con el NDK
-          find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtnq_s32_f32/llama_vcvtnq_s32_f32/g' {} +
-          find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i 's/vcvtq_s32_f32/llama_vcvtq_s32_f32/g' {} +
-
-          # 3. Crear el traductor (neon_fix.h) y inyectarlo al principio de los archivos
-          cat << 'EOF' > neon_fix.h
-          #include <arm_neon.h>
-          #if defined(__ARM_NEON) && !defined(__aarch64__)
-          inline static int64x2_t vzip1q_s64(int64x2_t a, int64x2_t b) { return vzipq_s64(a, b).val[0]; }
-          inline static int64x2_t vzip2q_s64(int64x2_t a, int64x2_t b) { return vzipq_s64(a, b).val[1]; }
-          inline static float32x4_t vzip1q_f32(float32x4_t a, float32x4_t b) { return vzipq_f32(a, b).val[0]; }
-          inline static float32x4_t vzip2q_f32(float32x4_t a, float32x4_t b) { return vzipq_f32(a, b).val[1]; }
-          inline static float32_t vaddvq_f32(float32x4_t v) {
-              float32x2_t v0 = vadd_f32(vget_low_f32(v), vget_high_f32(v));
-              return vget_lane_f32(vpadd_f32(v0, v0), 0);
-          }
-          inline static float32_t vmaxvq_f32(float32x4_t v) {
-              float32x2_t v0 = vmax_f32(vget_low_f32(v), vget_high_f32(v));
-              return vget_lane_f32(vpmax_f32(v0, v0), 0);
-          }
-          inline static int32_t vaddvq_s32(int32x4_t v) {
-              int32x2_t v0 = vadd_s32(vget_low_s32(v), vget_high_s32(v));
-              return vget_lane_s32(vpadd_s32(v0, v0), 0);
-          }
-          #endif
-          EOF
-          
-          find ~/.cargo/registry/src -name "ggml-cpu-impl.h" -exec sed -i '1r neon_fix.h' {} +
-          find ~/.cargo/registry/src -name "ggml-cpu-quants.c" -exec sed -i '1r neon_fix.h' {} +
-          find ~/.cargo/registry/src -name "ggml-cpu.c" -exec sed -i '1r neon_fix.h' {} +
-
-      - name: Compilar Rust (32 bits)
+      - name: Compilar Rust (32 bits - Rápido y sin errores)
         run: |
           cd rust_brain
           cargo ndk -t armeabi-v7a build --release
@@ -95,11 +48,8 @@ jobs:
         run: |
           mkdir -p android/app/src/main/jniLibs/armeabi-v7a
           cp rust_brain/target/armv7-linux-androideabi/release/librust_brain.so android/app/src/main/jniLibs/armeabi-v7a/
-          
-          echo "Verificando archivos:"
-          ls -la android/app/src/main/jniLibs/armeabi-v7a/
 
-      - name: Compilar APK Final (Solo 32 bits)
+      - name: Compilar APK Final
         run: flutter build apk --release --target-platform android-arm
 
       - name: Guardar APK
