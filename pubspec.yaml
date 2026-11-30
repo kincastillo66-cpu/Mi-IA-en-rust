@@ -1,7 +1,7 @@
 name: mi_ia_rust
 description: Mi IA con cerebro local
 publish_to: 'none'
-version: 0.7.0
+version: 0.8.0
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -9,7 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  ffi: ^2.1.0 
+  ffi: ^2.1.0
+  file_picker: ^8.0.0
 
 flutter:
   uses-material-design: true
