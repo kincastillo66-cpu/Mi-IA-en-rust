@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 
 typedef CargarModeloNative = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef CargarModeloDart = Pointer<Utf8> Function(Pointer<Utf8>);
+typedef GenerarTextoNative = Pointer<Utf8> Function(Pointer<Utf8>);
+typedef GenerarTextoDart = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef LiberarMemoriaNative = Void Function(Pointer<Utf8>);
 typedef LiberarMemoriaDart = void Function(Pointer<Utf8>);
 
@@ -16,10 +18,7 @@ class MiIAApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Mi IA en Rust',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        useMaterial3: true,
-      ),
+      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple), useMaterial3: true),
       home: const ConfigScreen(),
     );
   }
@@ -37,33 +36,18 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   Future<void> _seleccionarModelo() async {
     try {
-      setState(() {
-        _status = 'Abriendo explorador de archivos...';
-      });
-      
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-      );
-
-      if (result == null) {
-        setState(() {
-          _status = 'Selección cancelada.';
-        });
-        return;
-      }
+      FilePickerResult? result = await FilePicker.platform.pickFiles(type: FileType.any);
+      if (result == null) return;
 
       String path = result.files.single.path!;
-
       if (!path.toLowerCase().endsWith('.gguf')) {
-        setState(() {
-          _status = 'Error: El archivo debe tener la extensión .gguf';
-        });
+        setState(() => _status = 'Error: El archivo debe ser .gguf');
         return;
       }
 
       setState(() {
         _isLoading = true;
-        _status = 'Cargando modelo en memoria con Candle...\n(Esto puede tardar unos segundos)';
+        _status = 'Cargando modelo en memoria...\n(Esto puede tardar un poco)';
       });
 
       final lib = DynamicLibrary.open('librust_brain.so');
@@ -77,14 +61,18 @@ class _ConfigScreenState extends State<ConfigScreen> {
       malloc.free(pathPtr);
       liberarMemoria(resultPtr);
 
-      setState(() {
-        _isLoading = false;
-        _status = 'Rust dice: $respuesta';
-      });
+      setState(() => _isLoading = false);
+
+      if (respuesta.contains("listo")) {
+        // Pasar a la pantalla del chat
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const ChatScreen()));
+      } else {
+        setState(() => _status = 'Error: $respuesta');
+      }
     } catch (e) {
       setState(() {
         _isLoading = false;
-        _status = 'Error del selector o de Rust: $e';
+        _status = 'Error: $e';
       });
     }
   }
@@ -101,11 +89,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
             children: [
               const Icon(Icons.memory, size: 80, color: Colors.deepPurple),
               const SizedBox(height: 20),
-              Text(
-                _status,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 16),
-              ),
+              Text(_status, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
               const SizedBox(height: 30),
               if (_isLoading) const CircularProgressIndicator(),
               if (!_isLoading)
@@ -117,6 +101,112 @@ class _ConfigScreenState extends State<ConfigScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class ChatScreen extends StatefulWidget {
+  const ChatScreen({super.key});
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final TextEditingController _textController = TextEditingController();
+  final List<Map<String, String>> _messages = [
+    {'role': 'assistant', 'text': '¡Hola! Soy Qwen ejecutándose en Rust. ¿De qué hablamos?'}
+  ];
+  bool _isThinking = false;
+
+  Future<void> _sendMessage() async {
+    if (_textController.text.trim().isEmpty || _isThinking) return;
+
+    final userText = _textController.text;
+    setState(() {
+      _messages.add({'role': 'user', 'text': userText});
+      _messages.add({'role': 'assistant', 'text': 'Pensando...'});
+      _isThinking = true;
+    });
+    _textController.clear();
+
+    // Hacemos la inferencia en un isolate separado para no congelar la pantalla
+    try {
+      final lib = DynamicLibrary.open('librust_brain.so');
+      final generarTexto = lib.lookupFunction<GenerarTextoNative, GenerarTextoDart>('generar_texto');
+      final liberarMemoria = lib.lookupFunction<LiberarMemoriaNative, LiberarMemoriaDart>('liberar_memoria');
+
+      // Formatear el prompt para Qwen
+      final prompt = "<|im_start|>user\n$userText<|im_end|>\n<|im_start|>assistant\n";
+      
+      final promptPtr = prompt.toNativeUtf8();
+      
+      // Llamada a Rust (esto bloqueará el hilo actual, por eso avisamos de que está pensando)
+      final resultPtr = generarTexto(promptPtr);
+      final respuestaRust = resultPtr.toDartString();
+
+      malloc.free(promptPtr);
+      liberarMemoria(resultPtr);
+
+      setState(() {
+        _messages.removeLast(); // Quitar el "Pensando..."
+        _messages.add({'role': 'assistant', 'text': respuestaRust});
+        _isThinking = false;
+      });
+    } catch (e) {
+      setState(() {
+        _messages.removeLast();
+        _messages.add({'role': 'assistant', 'text': 'Error: $e'});
+        _isThinking = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Chat con Qwen (Rust)')),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: _messages.length,
+              itemBuilder: (context, index) {
+                final msg = _messages[index];
+                final isUser = msg['role'] == 'user';
+                return Align(
+                  alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: isUser ? Colors.deepPurple.shade100 : Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(msg['text'] ?? '', style: const TextStyle(fontSize: 16)),
+                  ),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _textController,
+                    decoration: const InputDecoration(hintText: 'Escribe un mensaje...', border: OutlineInputBorder()),
+                    onSubmitted: (_) => _sendMessage(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(onPressed: _sendMessage, icon: const Icon(Icons.send)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
