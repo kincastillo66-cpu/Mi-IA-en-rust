@@ -3,8 +3,10 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 
-typedef CargarModeloNative = Pointer<Utf8> Function(Pointer<Utf8>);
-typedef CargarModeloDart = Pointer<Utf8> Function(Pointer<Utf8>);
+// Cambiamos la firma para aceptar dos punteros (modelo y tokenizer)
+typedef CargarModeloNative = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
+typedef CargarModeloDart = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
+
 typedef GenerarTextoNative = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef GenerarTextoDart = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef LiberarMemoriaNative = Void Function(Pointer<Utf8>);
@@ -36,35 +38,52 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   Future<void> _seleccionarModelo() async {
     try {
-      FilePickerResult? result = await FilePicker.platform.pickFiles(type: FileType.any);
-      if (result == null) return;
+      // 1. Seleccionar el archivo .gguf
+      setState(() => _status = 'Selecciona tu archivo .gguf');
+      FilePickerResult? resultGguf = await FilePicker.platform.pickFiles(type: FileType.any);
+      
+      if (resultGguf == null) return;
+      String pathGguf = resultGguf.files.single.path!;
+      
+      if (!pathGguf.toLowerCase().endsWith('.gguf')) {
+        setState(() => _status = 'Error: El archivo del modelo debe ser .gguf');
+        return;
+      }
 
-      String path = result.files.single.path!;
-      if (!path.toLowerCase().endsWith('.gguf')) {
-        setState(() => _status = 'Error: El archivo debe ser .gguf');
+      // 2. Seleccionar el tokenizer.json
+      setState(() => _status = 'Ahora selecciona el archivo tokenizer.json');
+      FilePickerResult? resultTokenizer = await FilePicker.platform.pickFiles(type: FileType.any);
+      
+      if (resultTokenizer == null) return;
+      String pathTokenizer = resultTokenizer.files.single.path!;
+      
+      if (!pathTokenizer.toLowerCase().endsWith('.json')) {
+        setState(() => _status = 'Error: El tokenizador debe ser un archivo .json');
         return;
       }
 
       setState(() {
         _isLoading = true;
-        _status = 'Cargando modelo en memoria...\n(Esto puede tardar un poco)';
+        _status = 'Cargando modelo y tokenizador en memoria...\n(Esto puede tardar un poco)';
       });
 
       final lib = DynamicLibrary.open('librust_brain.so');
       final cargarModelo = lib.lookupFunction<CargarModeloNative, CargarModeloDart>('cargar_modelo');
       final liberarMemoria = lib.lookupFunction<LiberarMemoriaNative, LiberarMemoriaDart>('liberar_memoria');
 
-      final pathPtr = path.toNativeUtf8();
-      final resultPtr = cargarModelo(pathPtr);
+      final ggufPtr = pathGguf.toNativeUtf8();
+      final tokenizerPtr = pathTokenizer.toNativeUtf8();
+
+      final resultPtr = cargarModelo(ggufPtr, tokenizerPtr);
       final respuesta = resultPtr.toDartString();
 
-      malloc.free(pathPtr);
+      malloc.free(ggufPtr);
+      malloc.free(tokenizerPtr);
       liberarMemoria(resultPtr);
 
       setState(() => _isLoading = false);
 
       if (respuesta.contains("listo")) {
-        // Pasar a la pantalla del chat
         Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const ChatScreen()));
       } else {
         setState(() => _status = 'Error: $respuesta');
@@ -106,6 +125,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 }
 
+// ... El ChatScreen se queda exactamente igual que en el mensaje anterior ...
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
   @override
@@ -130,18 +150,14 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     _textController.clear();
 
-    // Hacemos la inferencia en un isolate separado para no congelar la pantalla
     try {
       final lib = DynamicLibrary.open('librust_brain.so');
       final generarTexto = lib.lookupFunction<GenerarTextoNative, GenerarTextoDart>('generar_texto');
       final liberarMemoria = lib.lookupFunction<LiberarMemoriaNative, LiberarMemoriaDart>('liberar_memoria');
 
-      // Formatear el prompt para Qwen
       final prompt = "<|im_start|>user\n$userText<|im_end|>\n<|im_start|>assistant\n";
-      
       final promptPtr = prompt.toNativeUtf8();
       
-      // Llamada a Rust (esto bloqueará el hilo actual, por eso avisamos de que está pensando)
       final resultPtr = generarTexto(promptPtr);
       final respuestaRust = resultPtr.toDartString();
 
@@ -149,7 +165,7 @@ class _ChatScreenState extends State<ChatScreen> {
       liberarMemoria(resultPtr);
 
       setState(() {
-        _messages.removeLast(); // Quitar el "Pensando..."
+        _messages.removeLast();
         _messages.add({'role': 'assistant', 'text': respuestaRust});
         _isThinking = false;
       });
