@@ -14,22 +14,32 @@ static MODELO: Mutex<Option<ModelWeights>> = Mutex::new(None);
 static TOKENIZER: Mutex<Option<Tokenizer>> = Mutex::new(None);
 
 #[no_mangle]
-pub extern "C" fn cargar_modelo(path: *const c_char) -> *mut c_char {
-    let c_str = unsafe { CStr::from_ptr(path) };
-    let path_str = match c_str.to_str() {
+pub extern "C" fn cargar_modelo(model_path: *const c_char, tokenizer_path: *const c_char) -> *mut c_char {
+    let model_cstr = unsafe { CStr::from_ptr(model_path) };
+    let model_str = match model_cstr.to_str() {
         Ok(s) => s.to_string(),
-        Err(_) => return CString::new("Error: Ruta invalida").unwrap().into_raw(),
+        Err(_) => return CString::new("Error: Ruta invalida del modelo").unwrap().into_raw(),
     };
 
-    let file_path = Path::new(&path_str);
+    let tokenizer_cstr = unsafe { CStr::from_ptr(tokenizer_path) };
+    let tokenizer_str = match tokenizer_cstr.to_str() {
+        Ok(s) => s.to_string(),
+        Err(_) => return CString::new("Error: Ruta invalida del tokenizer").unwrap().into_raw(),
+    };
+
+    let file_path = Path::new(&model_str);
+    if !file_path.exists() {
+        return CString::new("Error: Archivo .gguf no encontrado").unwrap().into_raw();
+    }
     
-    if !file_path.exists() || file_path.extension().unwrap_or_default().to_str().unwrap_or("") != "gguf" {
-        return CString::new("Error: Archivo .gguf no encontrado o invalido").unwrap().into_raw();
+    let tokenizer_file_path = Path::new(&tokenizer_str);
+    if !tokenizer_file_path.exists() {
+        return CString::new("Error: Archivo tokenizer.json no encontrado").unwrap().into_raw();
     }
 
-    let mut file = match File::open(&path_str) {
+    let mut file = match File::open(&model_str) {
         Ok(f) => std::io::BufReader::new(f),
-        Err(e) => return CString::new(format!("Error al abrir archivo: {}", e)).unwrap().into_raw(),
+        Err(e) => return CString::new(format!("Error al abrir modelo: {}", e)).unwrap().into_raw(),
     };
 
     let device = Device::Cpu;
@@ -39,14 +49,9 @@ pub extern "C" fn cargar_modelo(path: *const c_char) -> *mut c_char {
         Err(e) => return CString::new(format!("Error GGUF: {}", e)).unwrap().into_raw(),
     };
 
-    let tokenizer_path = file_path.parent().unwrap().join("tokenizer.json");
-    let tokenizer = if tokenizer_path.exists() {
-        match Tokenizer::from_file(&tokenizer_path) {
-            Ok(t) => t,
-            Err(e) => return CString::new(format!("Error Tokenizer: {}", e)).unwrap().into_raw(),
-        }
-    } else {
-        return CString::new("Error: Falta el archivo tokenizer.json en la misma carpeta que el modelo").unwrap().into_raw();
+    let tokenizer = match Tokenizer::from_file(tokenizer_file_path) {
+        Ok(t) => t,
+        Err(e) => return CString::new(format!("Error Tokenizer: {}", e)).unwrap().into_raw(),
     };
 
     let model = match ModelWeights::from_gguf(content, &mut file, &device) {
@@ -56,7 +61,7 @@ pub extern "C" fn cargar_modelo(path: *const c_char) -> *mut c_char {
 
     *MODELO.lock().unwrap() = Some(model);
     *TOKENIZER.lock().unwrap() = Some(tokenizer);
-    *MODELO_RUTA.lock().unwrap() = Some(path_str.clone());
+    *MODELO_RUTA.lock().unwrap() = Some(model_str.clone());
 
     CString::new("¡Cerebro listo para chatear!").unwrap().into_raw()
 }
