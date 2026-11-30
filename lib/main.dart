@@ -1,5 +1,4 @@
 import 'dart:ffi';
-import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -42,7 +41,6 @@ class _ConfigScreenState extends State<ConfigScreen> {
         _status = 'Abriendo explorador de archivos...';
       });
       
-      // Usamos FileType.any para evitar el error de filtros personalizados en Android
       FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.any,
       );
@@ -56,7 +54,6 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
       String path = result.files.single.path!;
 
-      // Validación manual: si no es .gguf, lo rechazamos
       if (!path.toLowerCase().endsWith('.gguf')) {
         setState(() {
           _status = 'Error: El archivo debe tener la extensión .gguf';
@@ -66,7 +63,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
       setState(() {
         _isLoading = true;
-        _status = 'Cargando modelo desde: $path';
+        _status = 'Cargando modelo en memoria con Candle...\n(Esto puede tardar unos segundos)';
       });
 
       final lib = DynamicLibrary.open('librust_brain.so');
