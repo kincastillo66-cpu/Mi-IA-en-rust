@@ -2,6 +2,9 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::sync::Mutex;
 use std::path::Path;
+use candle_core::quantized::gguf_file;
+use std::fs::File;
+use std::io::BufReader;
 
 static MODELO_RUTA: Mutex<Option<String>> = Mutex::new(None);
 
@@ -15,21 +18,40 @@ pub extern "C" fn cargar_modelo(path: *const c_char) -> *mut c_char {
 
     let file_path = Path::new(&path_str);
     
-    // Validar que el archivo exista
     if !file_path.exists() {
         return CString::new("Error: El archivo no existe en esa ruta").unwrap().into_raw();
     }
 
-    // Validar que sea .gguf
     if file_path.extension().unwrap_or_default().to_str().unwrap_or("") != "gguf" {
         return CString::new("Error: El archivo debe ser de tipo .gguf").unwrap().into_raw();
     }
 
-    let mut lock = MODELO_RUTA.lock().unwrap();
-    *lock = Some(path_str.clone());
+    // Intentar leer el archivo con Candle
+    let mut file = match File::open(&path_str) {
+        Ok(f) => BufReader::new(f),
+        Err(e) => return CString::new(format!("Error al abrir archivo: {}", e)).unwrap().into_raw(),
+    };
 
-    let mensaje = format!("Modelo .gguf validado y listo: {}", file_path.file_name().unwrap_or_default().to_string_lossy());
-    CString::new(mensaje).unwrap().into_raw()
+    // Leer el contenido GGUF para verificar que es un modelo válido
+    match gguf_file::Content::read(&mut file) {
+        Ok(content) => {
+            let num_tensores = content.tensor_infos.len();
+            
+            let mut lock = MODELO_RUTA.lock().unwrap();
+            *lock = Some(path_str.clone());
+
+            let mensaje = format!(
+                "¡Cerebro Candle cargado! Archivo: {}. Tensores: {}", 
+                file_path.file_name().unwrap_or_default().to_string_lossy(),
+                num_tensores
+            );
+            CString::new(mensaje).unwrap().into_raw()
+        },
+        Err(e) => {
+            let mensaje = format!("Error al leer el modelo GGUF: {}", e);
+            CString::new(mensaje).unwrap().into_raw()
+        }
+    }
 }
 
 #[no_mangle]
