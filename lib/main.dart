@@ -42,9 +42,9 @@ class _ConfigScreenState extends State<ConfigScreen> {
         _status = 'Abriendo explorador de archivos...';
       });
       
+      // Usamos FileType.any para evitar el error de filtros personalizados en Android
       FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['gguf'],
+        type: FileType.any,
       );
 
       if (result == null) {
@@ -56,6 +56,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
       String path = result.files.single.path!;
 
+      // Validación manual: si no es .gguf, lo rechazamos
       if (!path.toLowerCase().endsWith('.gguf')) {
         setState(() {
           _status = 'Error: El archivo debe tener la extensión .gguf';
