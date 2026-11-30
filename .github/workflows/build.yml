@@ -28,7 +28,7 @@ jobs:
       - name: Instalar cargo-ndk
         run: cargo install cargo-ndk
 
-      - name: Compilar Rust (32 bits - Rápido y sin errores)
+      - name: Compilar Rust (32 bits)
         run: |
           cd rust_brain
           cargo ndk -t armeabi-v7a build --release
@@ -41,6 +41,12 @@ jobs:
       - name: Preparar proyecto Flutter
         run: flutter create . --project-name mi_ia_rust
 
+      - name: Evitar descarga fallida de NDK en Gradle
+        run: |
+          # Forzamos a Gradle a usar la versión de NDK que ya está instalada y evitar que descargue la 26.3
+          sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.3.13750724"/g' android/app/build.gradle.kts || true
+          sed -i 's/ndkVersion.*//' android/app/build.gradle.kts || true
+
       - name: Descargar dependencias de Flutter
         run: flutter pub get
 
@@ -48,6 +54,9 @@ jobs:
         run: |
           mkdir -p android/app/src/main/jniLibs/armeabi-v7a
           cp rust_brain/target/armv7-linux-androideabi/release/librust_brain.so android/app/src/main/jniLibs/armeabi-v7a/
+          
+          echo "Verificando archivos:"
+          ls -la android/app/src/main/jniLibs/armeabi-v7a/
 
       - name: Compilar APK Final
         run: flutter build apk --release --target-platform android-arm
