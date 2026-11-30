@@ -7,6 +7,6 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
-candle-core = { version = "0.4.0", features = ["quantized"] }
+candle-core = { version = "0.4.0" }
 candle-transformers = "0.4.0"
 tokenizers = "0.15.0"
