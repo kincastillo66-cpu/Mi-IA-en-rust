@@ -43,9 +43,12 @@ jobs:
 
       - name: Evitar descarga fallida de NDK en Gradle
         run: |
-          # Forzamos a Gradle a usar la versión de NDK que ya está instalada y evitar que descargue la 26.3
           sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.3.13750724"/g' android/app/build.gradle.kts || true
-          sed -i 's/ndkVersion.*//' android/app/build.gradle.kts || true
+
+      - name: Inyectar permisos de almacenamiento
+        run: |
+          # Añade los permisos de lectura al manifiesto de Android
+          sed -i '/<application/i \    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />' android/app/src/main/AndroidManifest.xml
 
       - name: Descargar dependencias de Flutter
         run: flutter pub get
@@ -54,9 +57,6 @@ jobs:
         run: |
           mkdir -p android/app/src/main/jniLibs/armeabi-v7a
           cp rust_brain/target/armv7-linux-androideabi/release/librust_brain.so android/app/src/main/jniLibs/armeabi-v7a/
-          
-          echo "Verificando archivos:"
-          ls -la android/app/src/main/jniLibs/armeabi-v7a/
 
       - name: Compilar APK Final
         run: flutter build apk --release --target-platform android-arm
