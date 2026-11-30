@@ -7,6 +7,9 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
-candle-core = { version = "0.4.0" }
-candle-transformers = "0.4.0"
+candle-core = "0.4.1"
+candle-transformers = "0.4.1"
 tokenizers = "0.15.0"
+# Forzamos versiones compatibles para evitar el conflicto de múltiples `rand`
+rand = "0.8.5"
+rand_distr = "0.4.3"
