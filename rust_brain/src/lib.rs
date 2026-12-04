@@ -93,8 +93,55 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
     let mut logits_processor = LogitsProcessor::new(42, Some(0.7), None);
     let mut respuesta = String::new();
 
-    for index in 0..50 {
-        let input_tensor = match Tensor::new(tokens.as_slice(), &device) {
+    // 1. Procesar el prompt inicial completo
+    let input_tensor = match Tensor::new(tokens.as_slice(), &device) {
+        Ok(t) => match t.unsqueeze(0) {
+            Ok(t) => t,
+            Err(_) => return CString::new("Error unsqueeze").unwrap().into_raw(),
+        },
+        Err(_) => return CString::new("Error creando tensor").unwrap().into_raw(),
+    };
+
+    // El offset inicial es 0
+    let logits = match model.forward(&input_tensor, 0) {
+        Ok(l) => l,
+        Err(e) => return CString::new(format!("Error en inferencia: {}", e)).unwrap().into_raw(),
+    };
+
+    // Tomar el último token de la salida
+    let logits = match logits.squeeze(0) {
+        Ok(l) => l,
+        Err(_) => return CString::new("Error squeeze").unwrap().into_raw(),
+    };
+    
+    let seq_len = match logits.dim(0) {
+        Ok(l) => l,
+        Err(_) => return CString::new("Error dim").unwrap().into_raw(),
+    };
+
+    let logits = match logits.get(seq_len - 1) {
+        Ok(l) => l,
+        Err(_) => return CString::new("Error get").unwrap().into_raw(),
+    };
+
+    let mut next_token = match logits_processor.sample(&logits) {
+        Ok(t) => t,
+        Err(_) => return CString::new("Error sampling").unwrap().into_raw(),
+    };
+
+    tokens.push(next_token);
+
+    if let Ok(texto) = tokenizer.decode(&[next_token], true) {
+        respuesta.push_str(&texto);
+    }
+
+    // 2. Bucle de generación (Pasar SOLO el último token)
+    for _ in 0..50 {
+        if next_token == tokenizer.token_to_id("<|im_end|>").unwrap_or(151645) {
+            break;
+        }
+
+        let input_tensor = match Tensor::new(&[next_token], &device) {
             Ok(t) => match t.unsqueeze(0) {
                 Ok(t) => t,
                 Err(_) => return CString::new("Error unsqueeze").unwrap().into_raw(),
@@ -102,7 +149,10 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
             Err(_) => return CString::new("Error creando tensor").unwrap().into_raw(),
         };
 
-        let logits = match model.forward(&input_tensor, index) {
+        // El offset es el tamaño actual del contexto
+        let offset = tokens.len() - 1;
+        
+        let logits = match model.forward(&input_tensor, offset) {
             Ok(l) => l,
             Err(e) => return CString::new(format!("Error en inferencia: {}", e)).unwrap().into_raw(),
         };
@@ -112,7 +162,12 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
             Err(_) => return CString::new("Error squeeze").unwrap().into_raw(),
         };
 
-        let next_token = match logits_processor.sample(&logits) {
+        let logits = match logits.squeeze(0) {
+            Ok(l) => l,
+            Err(_) => return CString::new("Error squeeze 2").unwrap().into_raw(),
+        };
+
+        next_token = match logits_processor.sample(&logits) {
             Ok(t) => t,
             Err(_) => return CString::new("Error sampling").unwrap().into_raw(),
         };
@@ -121,10 +176,6 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
 
         if let Ok(texto) = tokenizer.decode(&[next_token], true) {
             respuesta.push_str(&texto);
-        }
-
-        if next_token == tokenizer.token_to_id("<|im_end|>").unwrap_or(151645) {
-            break;
         }
     }
 
