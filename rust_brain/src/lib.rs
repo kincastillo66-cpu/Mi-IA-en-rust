@@ -5,7 +5,6 @@ use std::path::Path;
 use std::fs::File;
 use candle_core::{Device, Tensor};
 use candle_core::quantized::gguf_file;
-// Cambiamos el modelo importado de qwen2 a llama
 use candle_transformers::models::quantized_llama::ModelWeights;
 use tokenizers::Tokenizer;
 use candle_transformers::generation::LogitsProcessor;
@@ -133,7 +132,8 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
         respuesta.push_str(&texto);
     }
 
-    for _ in 0..50 {
+    // REDUCIDO A 15 TOKENS PARA NO COLAPSAR LA RAM
+    for _ in 0..15 {
         if next_token == tokenizer.token_to_id("<|im_end|>").unwrap_or(2) {
             break;
         }
