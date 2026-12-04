@@ -1,12 +1,11 @@
 import 'dart:ffi';
+import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 
-// Cambiamos la firma para aceptar dos punteros (modelo y tokenizer)
 typedef CargarModeloNative = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
 typedef CargarModeloDart = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
-
 typedef GenerarTextoNative = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef GenerarTextoDart = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef LiberarMemoriaNative = Void Function(Pointer<Utf8>);
@@ -38,10 +37,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
   Future<void> _seleccionarModelo() async {
     try {
-      // 1. Seleccionar el archivo .gguf
       setState(() => _status = 'Selecciona tu archivo .gguf');
       FilePickerResult? resultGguf = await FilePicker.platform.pickFiles(type: FileType.any);
-      
       if (resultGguf == null) return;
       String pathGguf = resultGguf.files.single.path!;
       
@@ -50,10 +47,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
         return;
       }
 
-      // 2. Seleccionar el tokenizer.json
       setState(() => _status = 'Ahora selecciona el archivo tokenizer.json');
       FilePickerResult? resultTokenizer = await FilePicker.platform.pickFiles(type: FileType.any);
-      
       if (resultTokenizer == null) return;
       String pathTokenizer = resultTokenizer.files.single.path!;
       
@@ -64,7 +59,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
       setState(() {
         _isLoading = true;
-        _status = 'Cargando modelo y tokenizador en memoria...\n(Esto puede tardar un poco)';
+        _status = 'Cargando modelo en memoria...\n(Esto puede tardar un poco)';
       });
 
       final lib = DynamicLibrary.open('librust_brain.so');
@@ -125,7 +120,6 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 }
 
-// ... El ChatScreen se queda exactamente igual que en el mensaje anterior ...
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
   @override
@@ -135,9 +129,25 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _textController = TextEditingController();
   final List<Map<String, String>> _messages = [
-    {'role': 'assistant', 'text': '¡Hola! Soy Qwen ejecutándose en Rust. ¿De qué hablamos?'}
+    {'role': 'assistant', 'text': '¡Hola! Soy SmolLM en Rust. ¿De qué hablamos?'}
   ];
   bool _isThinking = false;
+
+  // Función que correrá en un hilo separado (Isolate)
+  static String _inferenciaEnSegundoPlano(String prompt) {
+    final lib = DynamicLibrary.open('librust_brain.so');
+    final generarTexto = lib.lookupFunction<GenerarTextoNative, GenerarTextoDart>('generar_texto');
+    final liberarMemoria = lib.lookupFunction<LiberarMemoriaNative, LiberarMemoriaDart>('liberar_memoria');
+
+    final promptPtr = prompt.toNativeUtf8();
+    final resultPtr = generarTexto(promptPtr);
+    final respuestaRust = resultPtr.toDartString();
+
+    malloc.free(promptPtr);
+    liberarMemoria(resultPtr);
+
+    return respuestaRust;
+  }
 
   Future<void> _sendMessage() async {
     if (_textController.text.trim().isEmpty || _isThinking) return;
@@ -151,18 +161,10 @@ class _ChatScreenState extends State<ChatScreen> {
     _textController.clear();
 
     try {
-      final lib = DynamicLibrary.open('librust_brain.so');
-      final generarTexto = lib.lookupFunction<GenerarTextoNative, GenerarTextoDart>('generar_texto');
-      final liberarMemoria = lib.lookupFunction<LiberarMemoriaNative, LiberarMemoriaDart>('liberar_memoria');
-
       final prompt = "<|im_start|>user\n$userText<|im_end|>\n<|im_start|>assistant\n";
-      final promptPtr = prompt.toNativeUtf8();
       
-      final resultPtr = generarTexto(promptPtr);
-      final respuestaRust = resultPtr.toDartString();
-
-      malloc.free(promptPtr);
-      liberarMemoria(resultPtr);
+      // Ejecutamos la función en un Isolate para no congelar la app
+      final respuestaRust = await Isolate.run(() => _inferenciaEnSegundoPlano(prompt));
 
       setState(() {
         _messages.removeLast();
@@ -181,7 +183,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Chat con Qwen (Rust)')),
+      appBar: AppBar(title: const Text('Chat con SmolLM (Rust)')),
       body: Column(
         children: [
           Expanded(
