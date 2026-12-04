@@ -5,7 +5,8 @@ use std::path::Path;
 use std::fs::File;
 use candle_core::{Device, Tensor};
 use candle_core::quantized::gguf_file;
-use candle_transformers::models::quantized_qwen2::ModelWeights;
+// Cambiamos el modelo importado de qwen2 a llama
+use candle_transformers::models::quantized_llama::ModelWeights;
 use tokenizers::Tokenizer;
 use candle_transformers::generation::LogitsProcessor;
 
@@ -93,7 +94,6 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
     let mut logits_processor = LogitsProcessor::new(42, Some(0.7), None);
     let mut respuesta = String::new();
 
-    // 1. Procesar el prompt inicial completo
     let input_tensor = match Tensor::new(tokens.as_slice(), &device) {
         Ok(t) => match t.unsqueeze(0) {
             Ok(t) => t,
@@ -102,13 +102,11 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
         Err(_) => return CString::new("Error creando tensor").unwrap().into_raw(),
     };
 
-    // El offset inicial es 0
     let logits = match model.forward(&input_tensor, 0) {
         Ok(l) => l,
         Err(e) => return CString::new(format!("Error en inferencia: {}", e)).unwrap().into_raw(),
     };
 
-    // Tomar el último token de la salida
     let logits = match logits.squeeze(0) {
         Ok(l) => l,
         Err(_) => return CString::new("Error squeeze").unwrap().into_raw(),
@@ -135,9 +133,8 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
         respuesta.push_str(&texto);
     }
 
-    // 2. Bucle de generación (Pasar SOLO el último token)
     for _ in 0..50 {
-        if next_token == tokenizer.token_to_id("<|im_end|>").unwrap_or(151645) {
+        if next_token == tokenizer.token_to_id("<|im_end|>").unwrap_or(2) {
             break;
         }
 
@@ -149,7 +146,6 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
             Err(_) => return CString::new("Error creando tensor").unwrap().into_raw(),
         };
 
-        // El offset es el tamaño actual del contexto
         let offset = tokens.len() - 1;
         
         let logits = match model.forward(&input_tensor, offset) {
