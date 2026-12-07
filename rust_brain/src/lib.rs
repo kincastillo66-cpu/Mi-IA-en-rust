@@ -3,6 +3,7 @@ use std::os::raw::c_char;
 use std::sync::Mutex;
 use std::path::Path;
 use std::fs::File;
+use std::panic;
 use candle_core::{Device, Tensor};
 use candle_core::quantized::gguf_file;
 use candle_transformers::models::quantized_llama::ModelWeights;
@@ -68,77 +69,34 @@ pub extern "C" fn cargar_modelo(model_path: *const c_char, tokenizer_path: *cons
 
 #[no_mangle]
 pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
-    let c_str = unsafe { CStr::from_ptr(input) };
-    let prompt = c_str.to_str().unwrap_or("");
+    // El escudo: Atrapa cualquier error interno de la IA y evita que la app se cierre
+    let result = panic::catch_unwind(|| {
+        let c_str = unsafe { CStr::from_ptr(input) };
+        let prompt = c_str.to_str().unwrap_or("");
 
-    let mut model_lock = MODELO.lock().unwrap();
-    let mut tokenizer_lock = TOKENIZER.lock().unwrap();
+        let mut model_lock = MODELO.lock().unwrap();
+        let mut tokenizer_lock = TOKENIZER.lock().unwrap();
 
-    let model = match model_lock.as_mut() {
-        Some(m) => m,
-        None => return CString::new("Error: Modelo no cargado").unwrap().into_raw(),
-    };
+        let model = match model_lock.as_mut() {
+            Some(m) => m,
+            None => return CString::new("Error: Modelo no cargado").unwrap().into_raw(),
+        };
 
-    let tokenizer = match tokenizer_lock.as_ref() {
-        Some(t) => t,
-        None => return CString::new("Error: Tokenizer no cargado").unwrap().into_raw(),
-    };
+        let tokenizer = match tokenizer_lock.as_ref() {
+            Some(t) => t,
+            None => return CString::new("Error: Tokenizer no cargado").unwrap().into_raw(),
+        };
 
-    let device = Device::Cpu;
-    let mut tokens = match tokenizer.encode(prompt, true) {
-        Ok(t) => t.get_ids().to_vec(),
-        Err(_) => return CString::new("Error al tokenizar prompt").unwrap().into_raw(),
-    };
+        let device = Device::Cpu;
+        let mut tokens = match tokenizer.encode(prompt, true) {
+            Ok(t) => t.get_ids().to_vec(),
+            Err(_) => return CString::new("Error al tokenizar prompt").unwrap().into_raw(),
+        };
 
-    let mut logits_processor = LogitsProcessor::new(42, Some(0.7), None);
-    let mut respuesta = String::new();
+        let mut logits_processor = LogitsProcessor::new(42, Some(0.7), None);
+        let mut respuesta = String::new();
 
-    let input_tensor = match Tensor::new(tokens.as_slice(), &device) {
-        Ok(t) => match t.unsqueeze(0) {
-            Ok(t) => t,
-            Err(_) => return CString::new("Error unsqueeze").unwrap().into_raw(),
-        },
-        Err(_) => return CString::new("Error creando tensor").unwrap().into_raw(),
-    };
-
-    let logits = match model.forward(&input_tensor, 0) {
-        Ok(l) => l,
-        Err(e) => return CString::new(format!("Error en inferencia: {}", e)).unwrap().into_raw(),
-    };
-
-    let logits = match logits.squeeze(0) {
-        Ok(l) => l,
-        Err(_) => return CString::new("Error squeeze").unwrap().into_raw(),
-    };
-    
-    let seq_len = match logits.dim(0) {
-        Ok(l) => l,
-        Err(_) => return CString::new("Error dim").unwrap().into_raw(),
-    };
-
-    let logits = match logits.get(seq_len - 1) {
-        Ok(l) => l,
-        Err(_) => return CString::new("Error get").unwrap().into_raw(),
-    };
-
-    let mut next_token = match logits_processor.sample(&logits) {
-        Ok(t) => t,
-        Err(_) => return CString::new("Error sampling").unwrap().into_raw(),
-    };
-
-    tokens.push(next_token);
-
-    if let Ok(texto) = tokenizer.decode(&[next_token], true) {
-        respuesta.push_str(&texto);
-    }
-
-    // REDUCIDO A 15 TOKENS PARA NO COLAPSAR LA RAM
-    for _ in 0..15 {
-        if next_token == tokenizer.token_to_id("<|im_end|>").unwrap_or(2) {
-            break;
-        }
-
-        let input_tensor = match Tensor::new(&[next_token], &device) {
+        let input_tensor = match Tensor::new(tokens.as_slice(), &device) {
             Ok(t) => match t.unsqueeze(0) {
                 Ok(t) => t,
                 Err(_) => return CString::new("Error unsqueeze").unwrap().into_raw(),
@@ -146,9 +104,7 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
             Err(_) => return CString::new("Error creando tensor").unwrap().into_raw(),
         };
 
-        let offset = tokens.len() - 1;
-        
-        let logits = match model.forward(&input_tensor, offset) {
+        let logits = match model.forward(&input_tensor, 0) {
             Ok(l) => l,
             Err(e) => return CString::new(format!("Error en inferencia: {}", e)).unwrap().into_raw(),
         };
@@ -157,13 +113,18 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
             Ok(l) => l,
             Err(_) => return CString::new("Error squeeze").unwrap().into_raw(),
         };
-
-        let logits = match logits.squeeze(0) {
+        
+        let seq_len = match logits.dim(0) {
             Ok(l) => l,
-            Err(_) => return CString::new("Error squeeze 2").unwrap().into_raw(),
+            Err(_) => return CString::new("Error dim").unwrap().into_raw(),
         };
 
-        next_token = match logits_processor.sample(&logits) {
+        let logits = match logits.get(seq_len - 1) {
+            Ok(l) => l,
+            Err(_) => return CString::new("Error get").unwrap().into_raw(),
+        };
+
+        let mut next_token = match logits_processor.sample(&logits) {
             Ok(t) => t,
             Err(_) => return CString::new("Error sampling").unwrap().into_raw(),
         };
@@ -173,9 +134,57 @@ pub extern "C" fn generar_texto(input: *const c_char) -> *mut c_char {
         if let Ok(texto) = tokenizer.decode(&[next_token], true) {
             respuesta.push_str(&texto);
         }
-    }
 
-    CString::new(respuesta).unwrap().into_raw()
+        // Reducido a 10 tokens para minimizar el uso de RAM al extremo
+        for _ in 0..10 {
+            if next_token == tokenizer.token_to_id("<|im_end|>").unwrap_or(2) {
+                break;
+            }
+
+            let input_tensor = match Tensor::new(&[next_token], &device) {
+                Ok(t) => match t.unsqueeze(0) {
+                    Ok(t) => t,
+                    Err(_) => return CString::new("Error unsqueeze").unwrap().into_raw(),
+                },
+                Err(_) => return CString::new("Error creando tensor").unwrap().into_raw(),
+            };
+
+            let offset = tokens.len() - 1;
+            
+            let logits = match model.forward(&input_tensor, offset) {
+                Ok(l) => l,
+                Err(e) => return CString::new(format!("Error en inferencia: {}", e)).unwrap().into_raw(),
+            };
+
+            let logits = match logits.squeeze(0) {
+                Ok(l) => l,
+                Err(_) => return CString::new("Error squeeze").unwrap().into_raw(),
+            };
+
+            let logits = match logits.squeeze(0) {
+                Ok(l) => l,
+                Err(_) => return CString::new("Error squeeze 2").unwrap().into_raw(),
+            };
+
+            next_token = match logits_processor.sample(&logits) {
+                Ok(t) => t,
+                Err(_) => return CString::new("Error sampling").unwrap().into_raw(),
+            };
+
+            tokens.push(next_token);
+
+            if let Ok(texto) = tokenizer.decode(&[next_token], true) {
+                respuesta.push_str(&texto);
+            }
+        }
+
+        CString::new(respuesta).unwrap().into_raw()
+    });
+
+    match result {
+        Ok(ptr) => ptr,
+        Err(_) => CString::new("Error: La IA experimentó un fallo de memoria (OOM). Intenta con un texto más corto.").unwrap().into_raw(),
+    }
 }
 
 #[no_mangle]
