@@ -1,7 +1,7 @@
-name: mi_ia_rust
-description: Mi IA con cerebro local
+name: mi_ia_local
+description: Mi IA con llama.cpp
 publish_to: 'none'
-version: 0.8.0
+version: 1.0.0
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -9,8 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  ffi: ^2.1.0
+  llama_flutter_android: ^0.2.0 
   file_picker: ^8.3.6
+  path_provider: ^2.1.2
 
 flutter:
   uses-material-design: true
