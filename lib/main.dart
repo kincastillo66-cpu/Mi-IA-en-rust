@@ -13,6 +13,22 @@ typedef LiberarMemoriaDart = void Function(Pointer<Utf8>);
 
 void main() => runApp(const MiIAApp());
 
+// FUNCIÓN A NIVEL SUPERIOR: Esto evita que Isolate intente copiar la interfaz gráfica
+String ejecutarInferenciaEnRust(String prompt) {
+  final lib = DynamicLibrary.open('librust_brain.so');
+  final generarTexto = lib.lookupFunction<GenerarTextoNative, GenerarTextoDart>('generar_texto');
+  final liberarMemoria = lib.lookupFunction<LiberarMemoriaNative, LiberarMemoriaDart>('liberar_memoria');
+
+  final promptPtr = prompt.toNativeUtf8();
+  final resultPtr = generarTexto(promptPtr);
+  final respuestaRust = resultPtr.toDartString();
+
+  malloc.free(promptPtr);
+  liberarMemoria(resultPtr);
+
+  return respuestaRust;
+}
+
 class MiIAApp extends StatelessWidget {
   const MiIAApp({super.key});
   @override
@@ -133,22 +149,6 @@ class _ChatScreenState extends State<ChatScreen> {
   ];
   bool _isThinking = false;
 
-  // Función que correrá en un hilo separado (Isolate)
-  static String _inferenciaEnSegundoPlano(String prompt) {
-    final lib = DynamicLibrary.open('librust_brain.so');
-    final generarTexto = lib.lookupFunction<GenerarTextoNative, GenerarTextoDart>('generar_texto');
-    final liberarMemoria = lib.lookupFunction<LiberarMemoriaNative, LiberarMemoriaDart>('liberar_memoria');
-
-    final promptPtr = prompt.toNativeUtf8();
-    final resultPtr = generarTexto(promptPtr);
-    final respuestaRust = resultPtr.toDartString();
-
-    malloc.free(promptPtr);
-    liberarMemoria(resultPtr);
-
-    return respuestaRust;
-  }
-
   Future<void> _sendMessage() async {
     if (_textController.text.trim().isEmpty || _isThinking) return;
 
@@ -163,8 +163,8 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final prompt = "<|im_start|>user\n$userText<|im_end|>\n<|im_start|>assistant\n";
       
-      // Ejecutamos la función en un Isolate para no congelar la app
-      final respuestaRust = await Isolate.run(() => _inferenciaEnSegundoPlano(prompt));
+      // Aquí llamamos a la función de arriba (la que está fuera de la clase)
+      final respuestaRust = await Isolate.run(() => ejecutarInferenciaEnRust(prompt));
 
       setState(() {
         _messages.removeLast();
