@@ -9,8 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # Plugin profesional que usa llama.cpp precompilado y optimizado
-  llama_flutter_android: ^0.2.0 
+  # Versión estable y profesional del motor llama.cpp para Android
+  llama_flutter_android: ^0.2.6 
   file_picker: ^8.3.6
   path_provider: ^2.1.2
 
