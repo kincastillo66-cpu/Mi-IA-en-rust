@@ -1,4 +1,4 @@
-name: Crear APK con Rust
+name: Crear APK con llama.cpp
 on: [push, workflow_dispatch]
 
 jobs:
@@ -13,33 +13,13 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Instalar Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: armv7-linux-androideabi
-
-      - name: Configurar NDK
-        run: |
-          NDK_PATH="$ANDROID_HOME/ndk/27.3.13750724"
-          echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
-          echo "ANDROID_NDK_ROOT=$NDK_PATH" >> $GITHUB_ENV
-          echo "$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
-
-      - name: Instalar cargo-ndk
-        run: cargo install cargo-ndk
-
-      - name: Compilar Rust (32 bits)
-        run: |
-          cd rust_brain
-          cargo ndk -t armeabi-v7a build --release
-
       - name: Instalar Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.29.0'
 
       - name: Preparar proyecto Flutter
-        run: flutter create . --project-name mi_ia_rust
+        run: flutter create . --project-name mi_ia_local
 
       - name: Evitar descarga fallida de NDK en Gradle
         run: |
@@ -49,15 +29,8 @@ jobs:
         run: |
           sed -i '/<application/i \    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />' android/app/src/main/AndroidManifest.xml
 
-      - name: Actualizar dependencias de Flutter
-        run: |
-          flutter pub get
-          flutter pub upgrade
-
-      - name: Copiar Cerebro a Android
-        run: |
-          mkdir -p android/app/src/main/jniLibs/armeabi-v7a
-          cp rust_brain/target/armv7-linux-androideabi/release/librust_brain.so android/app/src/main/jniLibs/armeabi-v7a/
+      - name: Descargar dependencias
+        run: flutter pub get
 
       - name: Compilar APK Final
         run: flutter build apk --release --target-platform android-arm
