@@ -44,16 +44,16 @@ class _ConfigScreenState extends State<ConfigScreen> {
     });
 
     try {
-      // El plugin se encarga de todo. Solo le pasamos la ruta.
+      // CORRECCIÓN: El parámetro correcto es 'threads', no 'nThreads'.
+      // Esto permite que llama.cpp gestione la memoria eficientemente en tu teléfono.
       await _llamaController.loadModel(
         modelPath: path,
-        nThreads: 4,       // Usa 4 hilos para tu procesador
+        threads: 4,       // Usa 4 hilos para tu procesador
         contextSize: 2048, // Contexto de 2048 tokens
       );
 
       setState(() => _isLoading = false);
       
-      // Si carga bien, pasamos a la pantalla del chat
       if (mounted) {
         Navigator.pushReplacement(
           context,
@@ -132,7 +132,6 @@ class _ChatScreenState extends State<ChatScreen> {
       temperature: 0.7,
     ).listen(
       (token) {
-        // Cada vez que llega una palabra, la añadimos al último mensaje
         setState(() {
           _messages.last['text'] = (_messages.last['text'] ?? '') + token;
         });
