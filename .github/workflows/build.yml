@@ -23,14 +23,24 @@ jobs:
 
       - name: Corregir minSdkVersion a 26
         run: |
-          # Busca y reemplaza la versión mínima en el archivo de Gradle
-          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 26/' android/app/build.gradle.kts
-          # Si tu proyecto usa el archivo .gradle en lugar de .kts, usa esta línea en su lugar:
-          # sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 26/' android/app/build.gradle
+          # Este bloque asegura que se modifique el archivo correcto (.kts o .gradle)
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/g' android/app/build.gradle.kts
+            sed -i 's/minSdkVersion = flutter.minSdkVersion/minSdk = 26/g' android/app/build.gradle.kts
+          fi
+          if [ -f android/app/build.gradle ]; then
+            sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 26/g' android/app/build.gradle
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/g' android/app/build.gradle
+          fi
 
       - name: Evitar descarga fallida de NDK en Gradle
         run: |
-          sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.3.13750724"/g' android/app/build.gradle.kts || true
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.3.13750724"/g' android/app/build.gradle.kts || true
+          fi
+          if [ -f android/app/build.gradle ]; then
+            sed -i 's/ndkVersion flutter.ndkVersion/ndkVersion "27.3.13750724"/g' android/app/build.gradle || true
+          fi
 
       - name: Inyectar permisos de almacenamiento
         run: |
@@ -40,6 +50,7 @@ jobs:
         run: flutter pub get
 
       - name: Compilar APK Final
+        # CORREGIDO: Usamos android-arm (32 bits) para tu teléfono, no arm64.
         run: flutter build apk --release --target-platform android-arm
 
       - name: Guardar APK
