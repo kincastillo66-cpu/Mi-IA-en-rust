@@ -21,19 +21,38 @@ jobs:
       - name: Preparar proyecto Flutter
         run: flutter create . --project-name mi_ia_local
 
-      - name: Actualizar versión de Kotlin
+      - name: Forzar actualización de Kotlin a 2.1.0
         run: |
-          # Actualizamos la versión de Kotlin en el archivo de settings (Flutter 3.19+)
+          echo "Buscando y actualizando versión de Kotlin en archivos de Gradle..."
+          
+          # 1. Actualizar settings.gradle.kts (proyectos modernos)
           if [ -f android/settings.gradle.kts ]; then
-            sed -i 's/id "org.jetbrains.kotlin.android" version "[0-9.]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/g' android/settings.gradle.kts
+            echo "Modificando android/settings.gradle.kts..."
+            sed -i -E 's/(id\s*"org\.jetbrains\.kotlin\.android"\s*version\s*")[0-9.]+(")/\12.1.0\2/g' android/settings.gradle.kts
           fi
+          
+          # 2. Actualizar settings.gradle (por si acaso)
           if [ -f android/settings.gradle ]; then
-            sed -i 's/id "org.jetbrains.kotlin.android" version "[0-9.]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/g' android/settings.gradle
+            echo "Modificando android/settings.gradle..."
+            sed -i -E 's/(id\s*"org\.jetbrains\.kotlin\.android"\s*version\s*")[0-9.]+(")/\12.1.0\2/g' android/settings.gradle
           fi
-          # Actualizamos la versión en el build.gradle raíz (proyectos antiguos)
+
+          # 3. Actualizar build.gradle raíz (proyectos antiguos)
           if [ -f android/build.gradle ]; then
-            sed -i "s/ext.kotlin_version = '[0-9.]*'/ext.kotlin_version = '2.1.0'/g" android/build.gradle
+            echo "Modificando android/build.gradle..."
+            sed -i -E "s/ext\.kotlin_version\s*=\s*['\"][0-9.]+['\"]/ext.kotlin_version = '2.1.0'/g" android/build.gradle
           fi
+          
+          # 4. Actualizar build.gradle de la app
+          if [ -f android/app/build.gradle ]; then
+            echo "Modificando android/app/build.gradle..."
+            sed -i -E "s/ext\.kotlin_version\s*=\s*['\"][0-9.]+['\"]/ext.kotlin_version = '2.1.0'/g" android/app/build.gradle
+          fi
+          
+          # 5. Verificación final
+          echo "--- Verificando que la versión de Kotlin se haya actualizado ---"
+          grep -r "org.jetbrains.kotlin.android" android/ || true
+          grep -r "kotlin_version" android/ || true
 
       - name: Corregir minSdkVersion a 26
         run: |
