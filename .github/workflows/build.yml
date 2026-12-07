@@ -21,9 +21,22 @@ jobs:
       - name: Preparar proyecto Flutter
         run: flutter create . --project-name mi_ia_local
 
+      - name: Actualizar versión de Kotlin
+        run: |
+          # Actualizamos la versión de Kotlin en el archivo de settings (Flutter 3.19+)
+          if [ -f android/settings.gradle.kts ]; then
+            sed -i 's/id "org.jetbrains.kotlin.android" version "[0-9.]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/g' android/settings.gradle.kts
+          fi
+          if [ -f android/settings.gradle ]; then
+            sed -i 's/id "org.jetbrains.kotlin.android" version "[0-9.]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/g' android/settings.gradle
+          fi
+          # Actualizamos la versión en el build.gradle raíz (proyectos antiguos)
+          if [ -f android/build.gradle ]; then
+            sed -i "s/ext.kotlin_version = '[0-9.]*'/ext.kotlin_version = '2.1.0'/g" android/build.gradle
+          fi
+
       - name: Corregir minSdkVersion a 26
         run: |
-          # Este bloque asegura que se modifique el archivo correcto (.kts o .gradle)
           if [ -f android/app/build.gradle.kts ]; then
             sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/g' android/app/build.gradle.kts
             sed -i 's/minSdkVersion = flutter.minSdkVersion/minSdk = 26/g' android/app/build.gradle.kts
@@ -50,7 +63,6 @@ jobs:
         run: flutter pub get
 
       - name: Compilar APK Final
-        # CORREGIDO: Usamos android-arm (32 bits) para tu teléfono, no arm64.
         run: flutter build apk --release --target-platform android-arm
 
       - name: Guardar APK
