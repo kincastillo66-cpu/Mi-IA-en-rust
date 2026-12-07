@@ -44,8 +44,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
     });
 
     try {
-      // CORRECCIÓN: El parámetro correcto es 'threads', no 'nThreads'.
-      // Esto permite que llama.cpp gestione la memoria eficientemente en tu teléfono.
+      // ✅ PARÁMETRO CORRECTO: 'threads', no 'nThreads'.
+      // El plugin se encarga de la gestión de memoria internamente.
       await _llamaController.loadModel(
         modelPath: path,
         threads: 4,       // Usa 4 hilos para tu procesador
