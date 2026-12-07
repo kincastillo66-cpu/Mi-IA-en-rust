@@ -1,6 +1,6 @@
 import 'dart:ffi';
-import 'dart:isolate';
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart'; // <-- Importante para usar compute
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -13,7 +13,7 @@ typedef LiberarMemoriaDart = void Function(Pointer<Utf8>);
 
 void main() => runApp(const MiIAApp());
 
-// FUNCIÓN A NIVEL SUPERIOR: Esto evita que Isolate intente copiar la interfaz gráfica
+// FUNCIÓN A NIVEL SUPERIOR: compute la ejecutará en un hilo aislado de forma segura
 String ejecutarInferenciaEnRust(String prompt) {
   final lib = DynamicLibrary.open('librust_brain.so');
   final generarTexto = lib.lookupFunction<GenerarTextoNative, GenerarTextoDart>('generar_texto');
@@ -163,8 +163,9 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final prompt = "<|im_start|>user\n$userText<|im_end|>\n<|im_start|>assistant\n";
       
-      // Aquí llamamos a la función de arriba (la que está fuera de la clase)
-      final respuestaRust = await Isolate.run(() => ejecutarInferenciaEnRust(prompt));
+      // Usamos compute en lugar de Isolate.run. 
+      // compute SOLO acepta funciones de nivel superior y datos simples como el String 'prompt'.
+      final respuestaRust = await compute(ejecutarInferenciaEnRust, prompt);
 
       setState(() {
         _messages.removeLast();
