@@ -21,6 +21,13 @@ jobs:
       - name: Preparar proyecto Flutter
         run: flutter create . --project-name mi_ia_local
 
+      - name: Corregir minSdkVersion a 26
+        run: |
+          # Busca y reemplaza la versión mínima en el archivo de Gradle
+          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 26/' android/app/build.gradle.kts
+          # Si tu proyecto usa el archivo .gradle en lugar de .kts, usa esta línea en su lugar:
+          # sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 26/' android/app/build.gradle
+
       - name: Evitar descarga fallida de NDK en Gradle
         run: |
           sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.3.13750724"/g' android/app/build.gradle.kts || true
