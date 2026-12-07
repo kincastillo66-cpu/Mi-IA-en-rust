@@ -1,6 +1,5 @@
 import 'dart:ffi';
 import 'package:ffi/ffi.dart';
-import 'package:flutter/foundation.dart'; // <-- Importante para usar compute
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -13,7 +12,6 @@ typedef LiberarMemoriaDart = void Function(Pointer<Utf8>);
 
 void main() => runApp(const MiIAApp());
 
-// FUNCIÓN A NIVEL SUPERIOR: compute la ejecutará en un hilo aislado de forma segura
 String ejecutarInferenciaEnRust(String prompt) {
   final lib = DynamicLibrary.open('librust_brain.so');
   final generarTexto = lib.lookupFunction<GenerarTextoNative, GenerarTextoDart>('generar_texto');
@@ -155,17 +153,19 @@ class _ChatScreenState extends State<ChatScreen> {
     final userText = _textController.text;
     setState(() {
       _messages.add({'role': 'user', 'text': userText});
-      _messages.add({'role': 'assistant', 'text': 'Pensando...'});
+      _messages.add({'role': 'assistant', 'text': 'Pensando... (puede tardar)'});
       _isThinking = true;
     });
     _textController.clear();
 
+    // Damos 100 milisegundos para que la pantalla se actualice al mensaje de "Pensando..."
+    await Future.delayed(const Duration(milliseconds: 100));
+
     try {
       final prompt = "<|im_start|>user\n$userText<|im_end|>\n<|im_start|>assistant\n";
       
-      // Usamos compute en lugar de Isolate.run. 
-      // compute SOLO acepta funciones de nivel superior y datos simples como el String 'prompt'.
-      final respuestaRust = await compute(ejecutarInferenciaEnRust, prompt);
+      // Llamada directa, sin Isolate. Esto evita cierres de Android.
+      final respuestaRust = ejecutarInferenciaEnRust(prompt);
 
       setState(() {
         _messages.removeLast();
