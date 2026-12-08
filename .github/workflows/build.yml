@@ -29,7 +29,8 @@ jobs:
 
       - name: Forzar minSdk 26, CompileSDK 36 y NDK en TODO el proyecto
         run: |
-          python3 -c "
+          # Creamos el script de Python en un archivo temporal
+          cat << 'EOF' > fix_gradle.py
           import os, re
           
           def update_gradle_files(directory):
@@ -46,7 +47,7 @@ jobs:
                               content = re.sub(r'compileSdkVersion\s*=\s*flutter\.compileSdkVersion', 'compileSdkVersion = 36', content)
                               content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
                               
-                              # 2. EL FIX DEFINITIVO DEL MINSDK: Buscar 'minSdk = flutter.minSdkVersion' o similar
+                              # 2. EL FIX DEL MINSDK
                               content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 26', content)
                               content = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 26', content)
                               content = re.sub(r'minSdkVersion\s*=\s*flutter\.minSdkVersion', 'minSdkVersion = 26', content)
@@ -56,23 +57,30 @@ jobs:
                               content = re.sub(r'minSdk\s*=\s*[0-9]+', 'minSdk = 26', content)
 
                               # 3. Forzar NDK
-                              content = re.sub(r'ndkVersion\s*=\s*flutter\.ndkVersion', 'ndkVersion = \"28.2.13676358\"', content)
-                              content = re.sub(r'ndkVersion\s+flutter\.ndkVersion', 'ndkVersion \"28.2.13676358\"', content)
+                              content = re.sub(r'ndkVersion\s*=\s*flutter\.ndkVersion', 'ndkVersion = "28.2.13676358"', content)
+                              content = re.sub(r'ndkVersion\s+flutter\.ndkVersion', 'ndkVersion "28.2.13676358"', content)
+                              content = re.sub(r'ndkVersion\s*=\s*"[^"]+"', 'ndkVersion = "28.2.13676358"', content)
+                              content = re.sub(r'ndkVersion\s+"[^"]+"', 'ndkVersion "28.2.13676358"', content)
 
                               with open(path, 'w') as f: f.write(content)
                           except Exception as e:
                               pass
                           
-          # Actualizar el proyecto de la app
+          # Actualizar el proyecto de la app y los plugins
           update_gradle_files('android')
-          
-          # Actualizar TODOS los plugins descargados en la caché
           pub_cache = os.path.expanduser('~/.pub-cache/hosted/pub.dev/')
           update_gradle_files(pub_cache)
           
-          print('--- Verificando minSdk en app/build.gradle.kts ---')
-          !grep -n 'minSdk' android/app/build.gradle.kts || true
-          "
+          # Verificación
+          print("--- Verificando configuracion final ---")
+          with open('android/app/build.gradle.kts', 'r') as f:
+              for line in f:
+                  if 'minSdk' in line or 'compileSdk' in line:
+                      print(line.strip())
+          EOF
+          
+          # Ejecutamos el script
+          python3 fix_gradle.py
 
       - name: Inyectar permisos de almacenamiento
         run: |
