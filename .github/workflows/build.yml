@@ -27,7 +27,7 @@ jobs:
       - name: Descargar dependencias (Para tener los plugins en caché)
         run: flutter pub get
 
-      - name: Forzar CompileSDK, NDK y Kotlin en TODO el proyecto
+      - name: Forzar minSdk 26, CompileSDK 36 y NDK en TODO el proyecto
         run: |
           python3 -c "
           import os, re
@@ -40,23 +40,24 @@ jobs:
                           try:
                               with open(path, 'r') as f: content = f.read()
                               
-                              # Forzar compileSdk a 36
-                              content = re.sub(r'compileSdkVersion\s+[0-9]+', 'compileSdkVersion 36', content)
-                              content = re.sub(r'compileSdkVersion\s*=\s*[0-9]+', 'compileSdkVersion = 36', content)
-                              content = re.sub(r'compileSdk\s+[0-9]+', 'compileSdk 36', content)
-                              content = re.sub(r'compileSdk\s*=\s*[0-9]+', 'compileSdk = 36', content)
-                              content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
+                              # 1. Forzar compileSdk
                               content = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', content)
+                              content = re.sub(r'compileSdk\s+flutter\.compileSdkVersion', 'compileSdk 36', content)
+                              content = re.sub(r'compileSdkVersion\s*=\s*flutter\.compileSdkVersion', 'compileSdkVersion = 36', content)
+                              content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
+                              
+                              # 2. EL FIX DEFINITIVO DEL MINSDK: Buscar 'minSdk = flutter.minSdkVersion' o similar
+                              content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 26', content)
+                              content = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 26', content)
+                              content = re.sub(r'minSdkVersion\s*=\s*flutter\.minSdkVersion', 'minSdkVersion = 26', content)
+                              content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 26', content)
+                              content = re.sub(r'minSdkVersion\s*=\s*[0-9]+', 'minSdkVersion = 26', content)
+                              content = re.sub(r'minSdkVersion\s+[0-9]+', 'minSdkVersion 26', content)
+                              content = re.sub(r'minSdk\s*=\s*[0-9]+', 'minSdk = 26', content)
 
-                              # Forzar NDK
-                              content = re.sub(r'ndkVersion\s+\"[^\"]+\"', 'ndkVersion \"28.2.13676358\"', content)
-                              content = re.sub(r'ndkVersion\s*=\s*\"[^\"]+\"', 'ndkVersion = \"28.2.13676358\"', content)
-                              content = re.sub(r'ndkVersion\s+flutter\.ndkVersion', 'ndkVersion \"28.2.13676358\"', content)
+                              # 3. Forzar NDK
                               content = re.sub(r'ndkVersion\s*=\s*flutter\.ndkVersion', 'ndkVersion = \"28.2.13676358\"', content)
-
-                              # Forzar Kotlin
-                              content = re.sub(r'id\s*\"org\.jetbrains\.kotlin\.android\"\s*version\s*\"[0-9.]+\"', 'id \"org.jetbrains.kotlin.android\" version \"2.4.20\"', content)
-                              content = re.sub(r'ext\.kotlin_version\s*=\s*[\'\"][0-9.]+[\'\"]', 'ext.kotlin_version = \"2.4.20\"', content)
+                              content = re.sub(r'ndkVersion\s+flutter\.ndkVersion', 'ndkVersion \"28.2.13676358\"', content)
 
                               with open(path, 'w') as f: f.write(content)
                           except Exception as e:
@@ -65,11 +66,12 @@ jobs:
           # Actualizar el proyecto de la app
           update_gradle_files('android')
           
-          # Actualizar TODOS los plugins descargados en la caché de pub
+          # Actualizar TODOS los plugins descargados en la caché
           pub_cache = os.path.expanduser('~/.pub-cache/hosted/pub.dev/')
           update_gradle_files(pub_cache)
           
-          print('Todos los archivos Gradle han sido actualizados.')
+          print('--- Verificando minSdk en app/build.gradle.kts ---')
+          !grep -n 'minSdk' android/app/build.gradle.kts || true
           "
 
       - name: Inyectar permisos de almacenamiento
