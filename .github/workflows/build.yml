@@ -16,52 +16,56 @@ jobs:
       - name: Instalar Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable' # Usar la última versión estable evita problemas de versiones antiguas
+          channel: 'stable'
 
       - name: Preparar proyecto Flutter
         run: flutter create . --project-name mi_ia_local
 
       - name: Limpiar caché de Gradle
-        run: rm -rf ~/.gradle/caches/ # Obliga a Gradle a descargar todo de nuevo sin caché vieja
+        run: rm -rf ~/.gradle/caches/
 
-      - name: Forzar Kotlin 2.1.0 y minSdk 26 (Usando Python)
+      - name: Configurar CompileSDK, NDK y Kotlin
         run: |
           python3 -c "
           import os, re
           
-          # 1. Forzar Kotlin 2.1.0 en settings.gradle.kts
+          # 1. Forzar Kotlin 2.4.20 (para quitar el warning)
           path = 'android/settings.gradle.kts'
           if os.path.exists(path):
               with open(path, 'r') as f: content = f.read()
-              content = re.sub(r'id\(\"org.jetbrains.kotlin.android\"\) version \"[0-9.]+\"', 'id(\"org.jetbrains.kotlin.android\") version \"2.1.0\"', content)
+              content = re.sub(r'id\(\"org.jetbrains.kotlin.android\"\) version \"[0-9.]+\"', 'id(\"org.jetbrains.kotlin.android\") version \"2.4.20\"', content)
               with open(path, 'w') as f: f.write(content)
-              
-          # 2. Forzar Kotlin 2.1.0 en build.gradle (raíz) por si acaso
-          path2 = 'android/build.gradle'
-          if os.path.exists(path2):
-              with open(path2, 'r') as f: content = f.read()
-              if 'ext.kotlin_version' not in content:
-                  content += '\next.kotlin_version = \"2.1.0\"\n'
-              else:
-                  content = re.sub(r'ext\.kotlin_version\s*=\s*[\'\"][0-9.]+[\'\"]', 'ext.kotlin_version = \"2.1.0\"', content)
-              with open(path2, 'w') as f: f.write(content)
 
-          # 3. Forzar minSdk 26 en app/build.gradle.kts
+          # 2. Modificar el build.gradle.kts de la app
           app_path = 'android/app/build.gradle.kts'
           if os.path.exists(app_path):
               with open(app_path, 'r') as f: content = f.read()
-              content = content.replace('minSdk = flutter.minSdkVersion', 'minSdk = 26')
+              
+              # Forzar compileSdk a 36
+              content = re.sub(r'compileSdk\s*=\s*[0-9a-zA-Z.]+', 'compileSdk = 36', content)
+              content = re.sub(r'compileSdkVersion\s*[0-9a-zA-Z.]+', 'compileSdkVersion 36', content)
+              
+              # Forzar minSdk a 26
+              content = re.sub(r'minSdk\s*=\s*[0-9a-zA-Z.]+', 'minSdk = 26', content)
+              content = re.sub(r'minSdkVersion\s*[0-9a-zA-Z.]+', 'minSdkVersion 26', content)
+              
+              # Forzar NDK a 28.2.13676358
+              content = re.sub(r'ndkVersion\s*=\s*[0-9a-zA-Z.\"]+', 'ndkVersion = \"28.2.13676358\"', content)
+              content = re.sub(r'ndkVersion\s*[0-9a-zA-Z.\"]+', 'ndkVersion \"28.2.13676358\"', content)
+              
               with open(app_path, 'w') as f: f.write(content)
               
-          # 4. Forzar NDK correcto
-          if os.path.exists(app_path):
-              with open(app_path, 'r') as f: content = f.read()
-              content = content.replace('ndkVersion = flutter.ndkVersion', 'ndkVersion = \"27.3.13750724\"')
-              with open(app_path, 'w') as f: f.write(content)
+          # 3. Hacer lo mismo por si el proyecto usa archivos .gradle clásicos en lugar de .kts
+          app_path_old = 'android/app/build.gradle'
+          if os.path.exists(app_path_old):
+              with open(app_path_old, 'r') as f: content = f.read()
+              content = re.sub(r'compileSdkVersion\s*[0-9a-zA-Z.]+', 'compileSdkVersion 36', content)
+              content = re.sub(r'minSdkVersion\s*[0-9a-zA-Z.]+', 'minSdkVersion 26', content)
+              content = re.sub(r'ndkVersion\s*[0-9a-zA-Z.\"]+', 'ndkVersion \"28.2.13676358\"', content)
+              with open(app_path_old, 'w') as f: f.write(content)
+
+          print('Configuración de Android inyectada correctamente.')
           "
-          
-          echo "--- Verificando que Kotlin se actualizó a 2.1.0 ---"
-          grep "org.jetbrains.kotlin.android" android/settings.gradle.kts || true
 
       - name: Inyectar permisos de almacenamiento
         run: |
