@@ -27,60 +27,56 @@ jobs:
       - name: Descargar dependencias (Para tener los plugins en caché)
         run: flutter pub get
 
-      - name: Forzar minSdk 26, CompileSDK 36 y NDK en TODO el proyecto
+      - name: Forzar compileSdk 36 y minSdk 26 en TODOS los archivos
         run: |
-          # Creamos el script de Python en un archivo temporal
-          cat << 'EOF' > fix_gradle.py
-          import os, re
-          
-          def update_gradle_files(directory):
+          cat << 'EOF' > fix_sdk.py
+          import os
+          import re
+
+          def force_sdk(directory):
               for root, dirs, files in os.walk(directory):
                   for file in files:
                       if file in ['build.gradle', 'build.gradle.kts']:
                           path = os.path.join(root, file)
                           try:
-                              with open(path, 'r') as f: content = f.read()
-                              
-                              # 1. Forzar compileSdk
-                              content = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', content)
-                              content = re.sub(r'compileSdk\s+flutter\.compileSdkVersion', 'compileSdk 36', content)
-                              content = re.sub(r'compileSdkVersion\s*=\s*flutter\.compileSdkVersion', 'compileSdkVersion = 36', content)
+                              with open(path, 'r') as f:
+                                  content = f.read()
+
+                              original = content
+
+                              # 1. Forzar compileSdk a 36 (capturando cualquier formato)
+                              content = re.sub(r'compileSdkVersion\s*=?\s*\d+', 'compileSdkVersion = 36', content)
                               content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
-                              
-                              # 2. EL FIX DEL MINSDK
-                              content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 26', content)
-                              content = re.sub(r'minSdk\s+flutter\.minSdkVersion', 'minSdk 26', content)
-                              content = re.sub(r'minSdkVersion\s*=\s*flutter\.minSdkVersion', 'minSdkVersion = 26', content)
+                              content = re.sub(r'compileSdk\s*=?\s*\d+', 'compileSdk = 36', content)
+                              content = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', content)
+
+                              # 2. Forzar minSdk a 26 (capturando cualquier formato)
+                              content = re.sub(r'minSdkVersion\s*=?\s*\d+', 'minSdkVersion = 26', content)
                               content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 26', content)
-                              content = re.sub(r'minSdkVersion\s*=\s*[0-9]+', 'minSdkVersion = 26', content)
-                              content = re.sub(r'minSdkVersion\s+[0-9]+', 'minSdkVersion 26', content)
-                              content = re.sub(r'minSdk\s*=\s*[0-9]+', 'minSdk = 26', content)
-
-                              # 3. Forzar NDK
+                              content = re.sub(r'minSdk\s*=?\s*\d+', 'minSdk = 26', content)
+                              content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 26', content)
+                              
+                              # 3. Forzar NDK a 28.2.13676358
+                              content = re.sub(r'ndkVersion\s*=?\s*"[^"]+"', 'ndkVersion = "28.2.13676358"', content)
                               content = re.sub(r'ndkVersion\s*=\s*flutter\.ndkVersion', 'ndkVersion = "28.2.13676358"', content)
-                              content = re.sub(r'ndkVersion\s+flutter\.ndkVersion', 'ndkVersion "28.2.13676358"', content)
-                              content = re.sub(r'ndkVersion\s*=\s*"[^"]+"', 'ndkVersion = "28.2.13676358"', content)
-                              content = re.sub(r'ndkVersion\s+"[^"]+"', 'ndkVersion "28.2.13676358"', content)
 
-                              with open(path, 'w') as f: f.write(content)
+                              if original != content:
+                                  with open(path, 'w') as f:
+                                      f.write(content)
+                                  print(f"Modificado exitosamente: {path}")
                           except Exception as e:
-                              pass
-                          
-          # Actualizar el proyecto de la app y los plugins
-          update_gradle_files('android')
-          pub_cache = os.path.expanduser('~/.pub-cache/hosted/pub.dev/')
-          update_gradle_files(pub_cache)
+                              print(f"Error en {path}: {e}")
+
+          print("--- Modificando proyecto principal ---")
+          force_sdk('android')
           
-          # Verificación
-          print("--- Verificando configuracion final ---")
-          with open('android/app/build.gradle.kts', 'r') as f:
-              for line in f:
-                  if 'minSdk' in line or 'compileSdk' in line:
-                      print(line.strip())
+          print("--- Modificando plugins descargados ---")
+          pub_cache = os.path.expanduser('~/.pub-cache/hosted/pub.dev/')
+          if os.path.exists(pub_cache):
+              force_sdk(pub_cache)
           EOF
           
-          # Ejecutamos el script
-          python3 fix_gradle.py
+          python3 fix_sdk.py
 
       - name: Inyectar permisos de almacenamiento
         run: |
