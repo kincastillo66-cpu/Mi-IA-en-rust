@@ -24,55 +24,57 @@ jobs:
       - name: Limpiar caché de Gradle
         run: rm -rf ~/.gradle/caches/
 
-      - name: Configurar CompileSDK, NDK y Kotlin
+      - name: Descargar dependencias (Para tener los plugins en caché)
+        run: flutter pub get
+
+      - name: Forzar CompileSDK, NDK y Kotlin en TODO el proyecto
         run: |
           python3 -c "
           import os, re
           
-          # 1. Forzar Kotlin 2.4.20 (para quitar el warning)
-          path = 'android/settings.gradle.kts'
-          if os.path.exists(path):
-              with open(path, 'r') as f: content = f.read()
-              content = re.sub(r'id\(\"org.jetbrains.kotlin.android\"\) version \"[0-9.]+\"', 'id(\"org.jetbrains.kotlin.android\") version \"2.4.20\"', content)
-              with open(path, 'w') as f: f.write(content)
+          def update_gradle_files(directory):
+              for root, dirs, files in os.walk(directory):
+                  for file in files:
+                      if file in ['build.gradle', 'build.gradle.kts']:
+                          path = os.path.join(root, file)
+                          try:
+                              with open(path, 'r') as f: content = f.read()
+                              
+                              # Forzar compileSdk a 36
+                              content = re.sub(r'compileSdkVersion\s+[0-9]+', 'compileSdkVersion 36', content)
+                              content = re.sub(r'compileSdkVersion\s*=\s*[0-9]+', 'compileSdkVersion = 36', content)
+                              content = re.sub(r'compileSdk\s+[0-9]+', 'compileSdk 36', content)
+                              content = re.sub(r'compileSdk\s*=\s*[0-9]+', 'compileSdk = 36', content)
+                              content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
+                              content = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', content)
 
-          # 2. Modificar el build.gradle.kts de la app
-          app_path = 'android/app/build.gradle.kts'
-          if os.path.exists(app_path):
-              with open(app_path, 'r') as f: content = f.read()
-              
-              # Forzar compileSdk a 36
-              content = re.sub(r'compileSdk\s*=\s*[0-9a-zA-Z.]+', 'compileSdk = 36', content)
-              content = re.sub(r'compileSdkVersion\s*[0-9a-zA-Z.]+', 'compileSdkVersion 36', content)
-              
-              # Forzar minSdk a 26
-              content = re.sub(r'minSdk\s*=\s*[0-9a-zA-Z.]+', 'minSdk = 26', content)
-              content = re.sub(r'minSdkVersion\s*[0-9a-zA-Z.]+', 'minSdkVersion 26', content)
-              
-              # Forzar NDK a 28.2.13676358
-              content = re.sub(r'ndkVersion\s*=\s*[0-9a-zA-Z.\"]+', 'ndkVersion = \"28.2.13676358\"', content)
-              content = re.sub(r'ndkVersion\s*[0-9a-zA-Z.\"]+', 'ndkVersion \"28.2.13676358\"', content)
-              
-              with open(app_path, 'w') as f: f.write(content)
-              
-          # 3. Hacer lo mismo por si el proyecto usa archivos .gradle clásicos en lugar de .kts
-          app_path_old = 'android/app/build.gradle'
-          if os.path.exists(app_path_old):
-              with open(app_path_old, 'r') as f: content = f.read()
-              content = re.sub(r'compileSdkVersion\s*[0-9a-zA-Z.]+', 'compileSdkVersion 36', content)
-              content = re.sub(r'minSdkVersion\s*[0-9a-zA-Z.]+', 'minSdkVersion 26', content)
-              content = re.sub(r'ndkVersion\s*[0-9a-zA-Z.\"]+', 'ndkVersion \"28.2.13676358\"', content)
-              with open(app_path_old, 'w') as f: f.write(content)
+                              # Forzar NDK
+                              content = re.sub(r'ndkVersion\s+\"[^\"]+\"', 'ndkVersion \"28.2.13676358\"', content)
+                              content = re.sub(r'ndkVersion\s*=\s*\"[^\"]+\"', 'ndkVersion = \"28.2.13676358\"', content)
+                              content = re.sub(r'ndkVersion\s+flutter\.ndkVersion', 'ndkVersion \"28.2.13676358\"', content)
+                              content = re.sub(r'ndkVersion\s*=\s*flutter\.ndkVersion', 'ndkVersion = \"28.2.13676358\"', content)
 
-          print('Configuración de Android inyectada correctamente.')
+                              # Forzar Kotlin
+                              content = re.sub(r'id\s*\"org\.jetbrains\.kotlin\.android\"\s*version\s*\"[0-9.]+\"', 'id \"org.jetbrains.kotlin.android\" version \"2.4.20\"', content)
+                              content = re.sub(r'ext\.kotlin_version\s*=\s*[\'\"][0-9.]+[\'\"]', 'ext.kotlin_version = \"2.4.20\"', content)
+
+                              with open(path, 'w') as f: f.write(content)
+                          except Exception as e:
+                              pass
+                          
+          # Actualizar el proyecto de la app
+          update_gradle_files('android')
+          
+          # Actualizar TODOS los plugins descargados en la caché de pub
+          pub_cache = os.path.expanduser('~/.pub-cache/hosted/pub.dev/')
+          update_gradle_files(pub_cache)
+          
+          print('Todos los archivos Gradle han sido actualizados.')
           "
 
       - name: Inyectar permisos de almacenamiento
         run: |
           sed -i '/<application/i \    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />' android/app/src/main/AndroidManifest.xml
-
-      - name: Descargar dependencias
-        run: flutter pub get
 
       - name: Compilar APK Final
         run: flutter build apk --release --target-platform android-arm
