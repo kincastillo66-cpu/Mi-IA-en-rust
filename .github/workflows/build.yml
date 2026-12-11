@@ -26,18 +26,56 @@ jobs:
       - name: Preparar proyecto Flutter
         run: flutter create . --project-name mi_ia_local
 
-      - name: Descargar dependencias
+      - name: Descargar dependencias (Para tener los plugins en caché)
         run: flutter pub get
 
-      - name: Parchear fllama (Arreglar error de ProGuard)
+      - name: Parchear fllama y desactivar R8 (Solución Definitiva)
         run: |
+          # 1. Parchear fllama (ProGuard)
           fllama_gradle=$(find ~/.pub-cache/hosted/pub.dev/ -path "*/fllama-0.0.1/android/build.gradle" | head -n 1)
           if [ -n "$fllama_gradle" ]; then
-            echo "Parcheando archivo: $fllama_gradle"
             sed -i "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g" "$fllama_gradle"
-          else
-            echo "No se encontró el archivo build.gradle de fllama"
           fi
+
+          # 2. Script de Python para forzar compileSdk 36 y desactivar R8
+          cat << 'EOF' > fix_android.py
+          import os, re
+
+          # Desactivar R8 y Minificación en el proyecto principal
+          app_gradle = 'android/app/build.gradle.kts'
+          if os.path.exists(app_gradle):
+              with open(app_gradle, 'r') as f: content = f.read()
+              # Inyectar isMinifyEnabled = false en el bloque release
+              if 'isMinifyEnabled = false' not in content:
+                  content = re.sub(r'(release\s*\{)', r'\1\n            isMinifyEnabled = false\n            isShrinkResources = false', content)
+                  with open(app_gradle, 'w') as f: f.write(content)
+                  print("R8 y Minificación desactivados en la app.")
+
+          # Forzar compileSdk = 36 en TODOS los archivos build.gradle
+          def force_compile_sdk(directory):
+              for root, dirs, files in os.walk(directory):
+                  for file in files:
+                      if file in ['build.gradle', 'build.gradle.kts']:
+                          path = os.path.join(root, file)
+                          try:
+                              with open(path, 'r') as f: content = f.read()
+                              original = content
+                              content = re.sub(r'compileSdkVersion\s*=?\s*\d+', 'compileSdkVersion = 36', content)
+                              content = re.sub(r'compileSdk\s*=?\s*\d+', 'compileSdk = 36', content)
+                              content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
+                              content = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', content)
+                              if original != content:
+                                  with open(path, 'w') as f: f.write(content)
+                          except Exception as e:
+                              pass
+
+          force_compile_sdk('android')
+          pub_cache = os.path.expanduser('~/.pub-cache/hosted/pub.dev/')
+          if os.path.exists(pub_cache):
+              force_compile_sdk(pub_cache)
+          EOF
+          
+          python3 fix_android.py
 
       - name: Inyectar permisos de almacenamiento
         run: |
@@ -47,8 +85,8 @@ jobs:
         run: |
           MAX_RETRIES=3
           for i in $(seq 1 $MAX_RETRIES); do
-            # El parámetro --no-shrink evita el error de R8 con Google Play Core
-            if flutter build apk --release --target-platform android-arm --no-shrink; then
+            # Ya no necesitamos --no-shrink porque lo apagamos directamente en Gradle
+            if flutter build apk --release --target-platform android-arm; then
               break
             elif [ $i -eq $MAX_RETRIES ]; then
               echo "La compilación falló después de $MAX_RETRIES intentos."
