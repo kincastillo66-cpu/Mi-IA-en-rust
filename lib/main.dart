@@ -1,7 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:llama_flutter_android/llama_flutter_android.dart';
-import 'dart:async';
+import 'package:fllama/fllama.dart';
 
 void main() => runApp(const MiIAApp());
 
@@ -10,8 +10,11 @@ class MiIAApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Mi IA Local (llama.cpp)',
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple), useMaterial3: true),
+      title: 'Mi IA Local (32 bits)',
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+      ),
       home: const ConfigScreen(),
     );
   }
@@ -24,14 +27,14 @@ class ConfigScreen extends StatefulWidget {
 }
 
 class _ConfigScreenState extends State<ConfigScreen> {
-  final LlamaController _llamaController = LlamaController();
-  String _status = 'Selecciona un modelo .gguf para comenzar.';
+  String _status = 'Selecciona tu modelo .gguf para comenzar.';
   bool _isLoading = false;
+  String? _modelPath;
 
   Future<void> _seleccionarModelo() async {
     FilePickerResult? result = await FilePicker.platform.pickFiles(type: FileType.any);
     if (result == null) return;
-    
+
     String path = result.files.single.path!;
     if (!path.toLowerCase().endsWith('.gguf')) {
       setState(() => _status = 'Error: El archivo debe ser .gguf');
@@ -40,31 +43,18 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
     setState(() {
       _isLoading = true;
-      _status = 'Cargando modelo en memoria...\n(Esto puede tardar un poco)';
+      _status = 'Modelo seleccionado. Preparando para cargar...';
+      _modelPath = path;
     });
 
-    try {
-      // ✅ PARÁMETRO CORRECTO: 'threads', no 'nThreads'.
-      // El plugin se encarga de la gestión de memoria internamente.
-      await _llamaController.loadModel(
-        modelPath: path,
-        threads: 4,       // Usa 4 hilos para tu procesador
-        contextSize: 2048, // Contexto de 2048 tokens
+    // Simplemente guardamos la ruta y pasamos al chat.
+    // fllama se encargará de cargar el modelo en la pantalla del chat.
+    setState(() => _isLoading = false);
+    if (mounted) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => ChatScreen(modelPath: _modelPath!)),
       );
-
-      setState(() => _isLoading = false);
-      
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => ChatScreen(controller: _llamaController)),
-        );
-      }
-    } catch (e) {
-      setState(() {
-        _isLoading = false;
-        _status = 'Error al cargar el modelo: $e';
-      });
     }
   }
 
@@ -98,8 +88,8 @@ class _ConfigScreenState extends State<ConfigScreen> {
 }
 
 class ChatScreen extends StatefulWidget {
-  final LlamaController controller;
-  const ChatScreen({super.key, required this.controller});
+  final String modelPath;
+  const ChatScreen({super.key, required this.modelPath});
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -110,7 +100,17 @@ class _ChatScreenState extends State<ChatScreen> {
     {'role': 'assistant', 'text': '¡Hola! Soy tu IA local. ¿De qué hablamos?'}
   ];
   bool _isThinking = false;
-  StreamSubscription? _subscription;
+  String _modelStatus = 'Cargando modelo...';
+
+  @override
+  void initState() {
+    super.initState();
+    // No cargamos el modelo aquí para no bloquear la interfaz.
+    // fllama lo cargará internamente en la primera llamada a fllamaChat.
+    setState(() {
+      _modelStatus = 'Modelo listo: ${widget.modelPath.split('/').last}';
+    });
+  }
 
   Future<void> _sendMessage() async {
     if (_textController.text.trim().isEmpty || _isThinking) return;
@@ -118,41 +118,46 @@ class _ChatScreenState extends State<ChatScreen> {
     final userText = _textController.text;
     setState(() {
       _messages.add({'role': 'user', 'text': userText});
-      _messages.add({'role': 'assistant', 'text': ''}); // Placeholder para streaming
+      _messages.add({'role': 'assistant', 'text': ''}); // Placeholder para el streaming
       _isThinking = true;
     });
     _textController.clear();
 
-    final prompt = "User: $userText\nAssistant:";
-    
-    // Generación en tiempo real (streaming)
-    _subscription = widget.controller.generate(
-      prompt: prompt,
-      maxTokens: 256,
+    // Creamos la petición para fllama
+    final request = OpenAiRequest(
+      maxTokens: 150,
+      messages: [
+        Message(Role.system, 'Eres un asistente útil y conciso.'),
+        Message(Role.user, userText),
+      ],
+      modelPath: widget.modelPath,
+      contextSize: 2048, // Ajustado para 2GB de RAM
       temperature: 0.7,
-    ).listen(
-      (token) {
+      frequencyPenalty: 1.1, // Evita repeticiones
+      presencePenalty: 0.1,
+      topP: 0.95,
+      logger: (log) => print('[fllama] $log'),
+    );
+
+    // Llamada a fllamaChat que devuelve el texto en streaming
+    fllamaChat(request, (response, done) {
+      if (mounted) {
         setState(() {
-          _messages.last['text'] = (_messages.last['text'] ?? '') + token;
+          _messages.last['text'] = response;
         });
-      },
-      onDone: () {
-        setState(() => _isThinking = false);
-      },
-      onError: (error) {
+      }
+      if (done) {
         setState(() {
-          _messages.removeLast();
-          _messages.add({'role': 'assistant', 'text': 'Error: $error'});
           _isThinking = false;
         });
-      },
-    );
+      }
+    });
   }
 
   @override
   void dispose() {
-    _subscription?.cancel();
-    widget.controller.dispose(); // Liberar memoria al salir
+    // Liberamos los recursos de fllama al salir
+    Fllama.instance?.releaseAllContexts();
     _textController.dispose();
     super.dispose();
   }
@@ -160,9 +165,16 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Chat Local')),
+      appBar: AppBar(title: const Text('Chat con IA Local')),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Text(
+              _modelStatus,
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ),
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.all(12),
