@@ -1,5 +1,5 @@
 name: mi_ia_local
-description: Mi IA con llama.cpp
+description: Mi IA con llama.cpp en 32 bits
 publish_to: 'none'
 version: 1.0.0
 
@@ -9,8 +9,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # Versión estable y profesional del motor llama.cpp para Android
-  llama_flutter_android: ^0.2.6 
+  # Usamos fllama desde su repo para la API más actual
+  fllama:
+    git:
+      url: https://github.com/Telosnex/fllama.git
+      ref: main
   file_picker: ^8.3.6
   path_provider: ^2.1.2
 
