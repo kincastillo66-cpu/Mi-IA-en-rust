@@ -18,15 +18,20 @@ jobs:
         with:
           channel: 'stable'
 
+      - name: Aceptar licencias de Android
+        run: |
+          yes | flutter doctor --android-licenses || true
+          # Aceptar también las licencias del SDK directamente por si acaso
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
       - name: Preparar proyecto Flutter
         run: flutter create . --project-name mi_ia_local
 
-      - name: Descargar dependencias (Para tener fllama en caché)
+      - name: Descargar dependencias
         run: flutter pub get
 
       - name: Parchear fllama (Arreglar error de ProGuard)
         run: |
-          # Busca el archivo build.gradle de fllama y reemplaza la configuración antigua por la moderna
           fllama_gradle=$(find ~/.pub-cache/hosted/pub.dev/ -path "*/fllama-0.0.1/android/build.gradle" | head -n 1)
           if [ -n "$fllama_gradle" ]; then
             echo "Parcheando archivo: $fllama_gradle"
