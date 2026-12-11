@@ -21,62 +21,19 @@ jobs:
       - name: Preparar proyecto Flutter
         run: flutter create . --project-name mi_ia_local
 
-      - name: Limpiar caché de Gradle
-        run: rm -rf ~/.gradle/caches/
-
-      - name: Descargar dependencias (Para tener los plugins en caché)
+      - name: Descargar dependencias (Para tener fllama en caché)
         run: flutter pub get
 
-      - name: Forzar compileSdk 36 y minSdk 26 en TODOS los archivos
+      - name: Parchear fllama (Arreglar error de ProGuard)
         run: |
-          cat << 'EOF' > fix_sdk.py
-          import os
-          import re
-
-          def force_sdk(directory):
-              for root, dirs, files in os.walk(directory):
-                  for file in files:
-                      if file in ['build.gradle', 'build.gradle.kts']:
-                          path = os.path.join(root, file)
-                          try:
-                              with open(path, 'r') as f:
-                                  content = f.read()
-
-                              original = content
-
-                              # 1. Forzar compileSdk a 36 (capturando cualquier formato)
-                              content = re.sub(r'compileSdkVersion\s*=?\s*\d+', 'compileSdkVersion = 36', content)
-                              content = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', content)
-                              content = re.sub(r'compileSdk\s*=?\s*\d+', 'compileSdk = 36', content)
-                              content = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', content)
-
-                              # 2. Forzar minSdk a 26 (capturando cualquier formato)
-                              content = re.sub(r'minSdkVersion\s*=?\s*\d+', 'minSdkVersion = 26', content)
-                              content = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 26', content)
-                              content = re.sub(r'minSdk\s*=?\s*\d+', 'minSdk = 26', content)
-                              content = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 26', content)
-                              
-                              # 3. Forzar NDK a 28.2.13676358
-                              content = re.sub(r'ndkVersion\s*=?\s*"[^"]+"', 'ndkVersion = "28.2.13676358"', content)
-                              content = re.sub(r'ndkVersion\s*=\s*flutter\.ndkVersion', 'ndkVersion = "28.2.13676358"', content)
-
-                              if original != content:
-                                  with open(path, 'w') as f:
-                                      f.write(content)
-                                  print(f"Modificado exitosamente: {path}")
-                          except Exception as e:
-                              print(f"Error en {path}: {e}")
-
-          print("--- Modificando proyecto principal ---")
-          force_sdk('android')
-          
-          print("--- Modificando plugins descargados ---")
-          pub_cache = os.path.expanduser('~/.pub-cache/hosted/pub.dev/')
-          if os.path.exists(pub_cache):
-              force_sdk(pub_cache)
-          EOF
-          
-          python3 fix_sdk.py
+          # Busca el archivo build.gradle de fllama y reemplaza la configuración antigua por la moderna
+          fllama_gradle=$(find ~/.pub-cache/hosted/pub.dev/ -path "*/fllama-0.0.1/android/build.gradle" | head -n 1)
+          if [ -n "$fllama_gradle" ]; then
+            echo "Parcheando archivo: $fllama_gradle"
+            sed -i "s/getDefaultProguardFile('proguard-android.txt')/getDefaultProguardFile('proguard-android-optimize.txt')/g" "$fllama_gradle"
+          else
+            echo "No se encontró el archivo build.gradle de fllama"
+          fi
 
       - name: Inyectar permisos de almacenamiento
         run: |
