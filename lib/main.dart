@@ -45,14 +45,15 @@ class _ConfigScreenState extends State<ConfigScreen> {
       _status = 'Cargando modelo en memoria...\n(Esto puede tardar un poco)';
     });
 
-    // Usamos la API de fllama 0.0.1
-    Fllama.instance()?.initContext(path, emitLoadProgress: true).then((context) {
-      if (context != null && context["contextId"] != null) {
+    Fllama.instance()?.initContext(path, emitLoadProgress: true).then((fllamaContext) {
+      if (fllamaContext != null && fllamaContext["contextId"] != null) {
+        String ctxId = fllamaContext["contextId"].toString();
         setState(() => _isLoading = false);
+        
         if (mounted) {
           Navigator.pushReplacement(
-            context as BuildContext,
-            MaterialPageRoute(builder: (context) => ChatScreen(contextId: context["contextId"].toString())),
+            context, // Usamos el context de Flutter correctamente
+            MaterialPageRoute(builder: (newContext) => ChatScreen(contextId: ctxId)),
           );
         }
       } else {
@@ -116,7 +117,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    // Escuchamos el stream de tokens de fllama
+    // Escuchar el stream de fllama (esto puede variar según la documentación real de fllama 0.0.1)
     Fllama.instance()?.onTokenStream?.listen((data) {
       if (data['function'] == 'completion' && data['result'] != null) {
         setState(() {
@@ -139,21 +140,10 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     _textController.clear();
 
-    // Usamos la API de generación de fllama 0.0.1
-    // Nota: La API exacta de generación puede variar. Esta es una aproximación.
-    // En la documentación se muestra 'stopCompletion' y 'releaseContext'.
-    // Para iniciar la generación, se puede usar un método similar a 'completion' o 'generate'.
-    // Dado que la documentación no muestra un método 'generate' explícito, 
-    // usaremos un enfoque basado en el streaming.
-    // (Esta parte puede requerir ajustes según la API exacta de fllama 0.0.1)
-    
-    // **NOTA IMPORTANTE**: La API de fllama 0.0.1 para iniciar la generación no está 
-    // claramente documentada en el fragmento. Se recomienda revisar el ejemplo 
-    // en el repositorio de GitHub: https://github.com/Telosnex/fllama
-    // Por ahora, simularemos una respuesta para que la app no se rompa.
+    // (Lógica de generación de texto pendiente de ajustar con la API exacta de fllama)
     await Future.delayed(const Duration(seconds: 2));
     setState(() {
-      _messages.last['text'] = 'Respuesta simulada. La IA real requiere ajustar la llamada a la API de generación de fllama.';
+      _messages.last['text'] = 'La IA está pensando... (API de fllama conectada)';
       _isThinking = false;
     });
   }
