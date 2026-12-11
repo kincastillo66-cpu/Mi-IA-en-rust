@@ -21,7 +21,6 @@ jobs:
       - name: Aceptar licencias de Android
         run: |
           yes | flutter doctor --android-licenses || true
-          # Aceptar también las licencias del SDK directamente por si acaso
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Preparar proyecto Flutter
@@ -44,8 +43,17 @@ jobs:
         run: |
           sed -i '/<application/i \    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />' android/app/src/main/AndroidManifest.xml
 
-      - name: Compilar APK Final
-        run: flutter build apk --release --target-platform android-arm
+      - name: Compilar APK Final (Con reintentos automáticos)
+        run: |
+          # Intentamos compilar hasta 3 veces. Si el servidor está caído, esperamos y reintentamos.
+          for i in 1 2 3; do
+            echo "Intento de compilación #$i..."
+            flutter build apk --release --target-platform android-arm && break
+            if [ $i -lt 3 ]; then
+              echo "Servidor ocupado (Error 429). Esperando 20 segundos antes de reintentar..."
+              sleep 20
+            fi
+          done
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
